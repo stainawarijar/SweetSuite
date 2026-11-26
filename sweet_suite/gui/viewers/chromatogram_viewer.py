@@ -2,13 +2,16 @@
 
 import logging
 import os
-from pathlib import Path
 
+import numpy as np
 import plotly.graph_objects as go
-from PyQt6.QtCore import Qt, QTemporaryDir, QUrl
+from plotly.offline import get_plotlyjs
+from PyQt6.QtCore import Qt
+from PyQt6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
 from PyQt6.QtWebEngineWidgets import QWebEngineView
 from PyQt6.QtWidgets import QFileDialog, QGridLayout, QMainWindow, QMessageBox
 
+from ...chromatography.fld_chromatogram import FldChromatogram
 from ...chromatography.helpers import parse_fld_txt_file
 from ..qtdesigner_files.gui_chromatogram_viewer import Ui_ChromatogramWindow
 from .xy_spectrum_viewer import SPECTRUM_COLORS
@@ -16,11 +19,21 @@ from .xy_spectrum_viewer import SPECTRUM_COLORS
 logger = logging.getLogger(__name__)
 _open_viewers = set()
 
+_PLOT_HTML = """<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>
+html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+body { padding: 2px; box-sizing: border-box; }
+#chromatogram { width: 100%; height: 100%; }
+</style></head>
+<body><div id="chromatogram"></div></body></html>
+"""
+
 
 class ChromatogramWindow(QMainWindow):
     """Keep controls native and embed Plotly in the bottom widget."""
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, *, fld_ui=None):
         super().__init__(parent, Qt.WindowType.Window)
         self.ui = Ui_ChromatogramWindow()
         self.ui.setupUi(self)
@@ -38,41 +51,43 @@ class ChromatogramWindow(QMainWindow):
             self.setWindowIcon(parent.windowIcon())
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
 
+        self._fld_ui = fld_ui
+        self._raw_chromatograms = []
+        self._figure = None
+        self._plot_ready = False
         self.plot_view = QWebEngineView(self.ui.plotContainer)
+        self._profile = QWebEngineProfile(self)
+        self.plot_view.setPage(QWebEnginePage(self._profile, self.plot_view))
         self.ui.plotContainer.layout().addWidget(self.plot_view)
-
-        temporary_dir = QTemporaryDir()
-        if not temporary_dir.isValid():
-            raise OSError("Could not create a temporary directory for the chromatogram.")
-        self._temporary_dir = temporary_dir
-        self._plot_count = 0
-        self.destroyed.connect(lambda *_: temporary_dir.remove())
+        self.plot_view.loadFinished.connect(self._initialize_plot)
+        self.plot_view.setHtml(_PLOT_HTML)
 
         self.ui.pushButton_open_chromatogram.clicked.connect(self.open_chromatograms)
+        self.ui.pushButton_correct_baselines.setEnabled(False)
+        self.ui.pushButton_correct_baselines.clicked.connect(self.apply_baseline_correction)
         self._apply_resizable_layout()
         self.setMinimumSize(launch_size)
         self.resize(launch_size)
 
     def _apply_resizable_layout(self):
-        """Replace the Designer's absolute geometry with a layout.
-
-        The button and path list keep their designed height (and the button its
-        width); the path list and plot container take up extra width, and the
-        plot container also takes up extra height.
-        """
+        """Keep the controls at their designed size and let the plot expand."""
         ui = self.ui
         ui.pushButton_open_chromatogram.setFixedSize(
             ui.pushButton_open_chromatogram.size())
+        ui.pushButton_correct_baselines.setFixedSize(
+            ui.pushButton_correct_baselines.size())
         ui.path_chromatograms.setFixedHeight(ui.path_chromatograms.height())
         layout = QGridLayout(ui.centralwidget)
         layout.setContentsMargins(10, 10, 10, 10)
         layout.setSpacing(9)
         layout.addWidget(ui.pushButton_open_chromatogram, 0, 0,
                          Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
-        layout.addWidget(ui.path_chromatograms, 0, 1)
-        layout.addWidget(ui.plotContainer, 1, 0, 1, 2)
+        layout.addWidget(ui.pushButton_correct_baselines, 1, 0,
+                         Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
+        layout.addWidget(ui.path_chromatograms, 0, 1, 2, 1)
+        layout.addWidget(ui.plotContainer, 2, 0, 1, 2)
         layout.setColumnStretch(1, 1)
-        layout.setRowStretch(1, 1)
+        layout.setRowStretch(2, 1)
 
     def open_chromatograms(self):
         """Select FLD text files, list their paths and plot them."""
@@ -100,9 +115,43 @@ class ChromatogramWindow(QMainWindow):
 
         self.ui.path_chromatograms.clear()
         self.ui.path_chromatograms.addItems([path for path, _ in chromatograms])
+        self._raw_chromatograms = chromatograms
         self.plot_chromatograms(chromatograms)
+        self.ui.pushButton_correct_baselines.setEnabled(self._fld_ui is not None)
 
-    def plot_chromatograms(self, chromatograms):
+    def apply_baseline_correction(self):
+        """Correct the loaded chromatograms with the current LC-FLD settings."""
+        if not self._raw_chromatograms or self._fld_ui is None:
+            return
+
+        settings = self._fld_ui
+        start_time = settings.roi_start.value()
+        end_time = settings.roi_end.value()
+        peak_width = settings.peak_width.value()
+        corrected = []
+        for path, data in self._raw_chromatograms:
+            try:
+                chromatogram = FldChromatogram(
+                    name=os.path.basename(path),
+                    data=data,
+                    start_time=start_time,
+                    end_time=end_time,
+                    peak_width=peak_width,
+                )
+                roi = chromatogram.data_roi
+                if len(roi) < 2:
+                    raise ValueError("The retention time range must contain at least two data points.")
+                if not np.isfinite(roi).all():
+                    raise ValueError("The selected range contains non-finite values.")
+                chromatogram.correct_baseline()
+            except Exception as exc:
+                logger.exception("Failed to correct chromatogram baseline: %s", path)
+                QMessageBox.warning(self, "Could not correct baseline", f"{path}\n\n{exc}")
+                return
+            corrected.append((path, chromatogram.data_baseline_corrected))
+        self.plot_chromatograms(corrected, yaxis_title="Baseline-corrected intensity")
+
+    def plot_chromatograms(self, chromatograms, *, yaxis_title="Intensity"):
         """Overlay chromatograms, each in its own color."""
         basenames = [os.path.basename(path) for path, _ in chromatograms]
         figure = go.Figure()
@@ -114,37 +163,39 @@ class ChromatogramWindow(QMainWindow):
             ))
         figure.update_layout(
             template="simple_white",
-            xaxis_title="Retention time (min)", yaxis_title="Intensity",
+            xaxis_title="Retention time (min)", yaxis_title=yaxis_title,
             xaxis_title_font_size=12, yaxis_title_font_size=12,
             legend=dict(orientation="h", x=0.5, xanchor="center", y=-0.2, yanchor="top"),
             margin=dict(l=60, r=20, t=20, b=45), autosize=True,
         )
-        plot_html = figure.to_html(
-            full_html=False, include_plotlyjs=True, div_id="chromatogram",
-            default_width="100%", default_height="100%",
-            config={"responsive": True, "scrollZoom": True, "displaylogo": False,
-                    "displayModeBar": True,
-                    "modeBarButtonsToRemove": ["toImage"]},
+        self._figure = figure
+        self._render_plot()
+
+    def _initialize_plot(self, loaded):
+        if not loaded:
+            logger.error("Failed to load the LC-FLD plot page")
+            return
+        # Pass the Plotly bundle separately to avoid Qt's setHtml size limit.
+        self.plot_view.page().runJavaScript(get_plotlyjs())
+        self._plot_ready = True
+        self._render_plot()
+
+    def _render_plot(self):
+        if not self._plot_ready or self._figure is None:
+            return
+        self.plot_view.page().runJavaScript(
+            f"{{ const figure = {self._figure.to_json()};"
+            "Plotly.react('chromatogram', figure.data, figure.layout, {"
+            "responsive: true, scrollZoom: true, displaylogo: false, "
+            "displayModeBar: true, modeBarButtonsToRemove: ['toImage']"
+            "}); }"
         )
-        # Size the document to the browser viewport, including its padding.
-        # Default browser body margins otherwise push a 100%-height plot outside it.
-        self._plot_count += 1
-        html_path = self._temporary_dir.filePath(f"chromatogram_{self._plot_count}.html")
-        Path(html_path).write_text(
-            '<!DOCTYPE html><html><head><meta charset="utf-8">'
-            '<style>html, body {width:100%; height:100%; margin:0; overflow:hidden;}'
-            'body {padding:2px; box-sizing:border-box;}'
-            'body > div {width:100%; height:100%;}</style></head><body>'
-            + plot_html + '</body></html>',
-            encoding="utf-8",
-        )
-        self.plot_view.load(QUrl.fromLocalFile(html_path))
 
 
-def launch_chromatogram_viewer(parent=None):
+def launch_chromatogram_viewer(parent=None, *, fld_ui=None):
     """Open a non-modal viewer and keep it alive until it is closed."""
     try:
-        window = ChromatogramWindow(parent)
+        window = ChromatogramWindow(parent, fld_ui=fld_ui)
     except Exception as exc:
         logger.exception("Failed to create LC-FLD chromatogram viewer")
         QMessageBox.critical(parent, "Error opening chromatogram viewer", str(exc))

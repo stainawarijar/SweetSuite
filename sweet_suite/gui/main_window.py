@@ -33,10 +33,10 @@ def launch_xy_viewer(*args, **kwargs):
     from .viewers.xy_spectrum_viewer import launch_xy_viewer as _launch_xy_viewer
     return _launch_xy_viewer(*args, **kwargs)
 
-def launch_chromatogram_viewer(parent=None):
+def launch_chromatogram_viewer(parent=None, *, fld_ui=None):
     """Load Plotly and WebEngine only when the chromatogram tool is opened."""
     from .viewers.chromatogram_viewer import launch_chromatogram_viewer as launch
-    return launch(parent)
+    return launch(parent, fld_ui=fld_ui)
 
 
 class MainWindow(QMainWindow):
@@ -541,7 +541,7 @@ class MainWindow(QMainWindow):
             lambda: launch_xy_viewer(self)
         )
         self.ui.actionView_LC_FLD_chromatogram.triggered.connect(
-            lambda: launch_chromatogram_viewer(self)
+            lambda: launch_chromatogram_viewer(self, fld_ui=self.fld_form.ui)
         )
 
     # --- Functions connected to signals ---
