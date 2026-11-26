@@ -187,8 +187,16 @@ class BatchCoordinator:
             )
             return
 
-        def selected_list(widget):
-            item = widget.item(0)
+        alignment_item = ui.path_alignment_list.item(0)
+        if alignment_item is None or not alignment_item.text().strip():
+            UIHelpers.show_message_box(
+                self.parent, title="Missing alignment list",
+                text="Select an LC-FLD alignment list.",
+                informative_text="", icon="Warning",
+            )
+            return
+
+        def read_list(item):
             if item is None:
                 return None
             try:
@@ -201,10 +209,14 @@ class BatchCoordinator:
                 )
                 return None
 
+        alignment_list_df = read_list(alignment_item)
+        if alignment_list_df is None:
+            return
+
         self.batch_worker = FldBatchWorker(
             raw_folder_path=folder.text(),
-            peaks_list_df=selected_list(ui.path_peaks_list),
-            alignment_list_df=selected_list(ui.path_alignment_list),
+            peaks_list_df=read_list(ui.path_peaks_list.item(0)),
+            alignment_list_df=alignment_list_df,
             alignment_time_window=float(ui.alignment_time_window.value()),
             alignment_sn_cutoff=float(ui.alignment_sn_cutoff.value()),
             alignment_min_peaks=int(ui.alignment_min_peaks.value()),
@@ -336,6 +348,8 @@ class BatchCoordinator:
             ):
                 bar.setValue(0)
                 bar.setFormat("Not performed")
+            if self.batch_worker.alignment_list_df is not None:
+                self.batch_ui.progressBar_alignment.setFormat("%p%")
             return
 
         has_analytes = (
