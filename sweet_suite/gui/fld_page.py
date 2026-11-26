@@ -51,22 +51,40 @@ class FldPage(QWidget):
         self.ui.pushButton_delete_peaks.setToolTip("Clear list")
         self.ui.pushButton_delete_alignment.setToolTip("Clear list")
         self.ui.alignment_time_window.setToolTip(
-            "LC-FLD alignment time-window tooltip placeholder."
+            "Time window on either side of an alignment peak's\n"
+            "expected retention time, used to determine its observed\n"
+            "retention time. Can be overwritten for individual peaks\n"
+            "in the alignment file."
         )
         self.ui.alignment_min_peaks.setToolTip(
-            "LC-FLD minimum-peaks tooltip placeholder."
+            "Minimum number of alignment peaks to specify in the\n"
+            "alignment file and use when aligning a chromatogram.\n"
+            "When fewer peaks meet their S/N cut-off, alignment fails\n"
+            "for the corresponding sample."
         )
         self.ui.alignment_sn_cutoff.setToolTip(
-            "LC-FLD S/N cut-off tooltip placeholder."
+            "Minimum signal-to-noise required for an alignment peak\n"
+            "to be used. Can be overwritten for individual peaks in\n"
+            "the alignment file."
         )
         self.ui.roi_start.setToolTip(
-            "Start ROI tooltip placeholder."
+            "First retention time included in the region used for\n"
+            "baseline correction and alignment. Set before the first\n"
+            "peak to be quantified."
         )
         self.ui.roi_end.setToolTip(
-            "End ROI tooltip placeholder."
+            "Last retention time included in the region used for\n"
+            "baseline correction and alignment. Set after the last\n"
+            "peak to be quantified."
         )
         self.ui.peak_width.setToolTip(
-            "Peak width tooltip placeholder."
+            "Time window used to distinguish chromatographic peaks\n"
+            "from baseline variations.\n\n"
+            "Choose a value that generously covers the full width of\n"
+            "the peaks at their base, rather than their width at half\n"
+            "maximum (FWHM). Smaller values may remove genuine peak\n"
+            "signal, whereas larger values may leave residual baseline\n"
+            "variations."
         )
 
     def select_raw_folder(self) -> None:

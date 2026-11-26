@@ -7,7 +7,7 @@
     <x>0</x>
     <y>0</y>
     <width>831</width>
-    <height>482</height>
+    <height>431</height>
    </rect>
   </property>
   <property name="sizePolicy">
@@ -61,7 +61,7 @@
       <x>200</x>
       <y>10</y>
       <width>621</width>
-      <height>141</height>
+      <height>91</height>
      </rect>
     </property>
     <property name="styleSheet">
@@ -81,7 +81,7 @@
     <property name="geometry">
      <rect>
       <x>10</x>
-      <y>160</y>
+      <y>110</y>
       <width>811</width>
       <height>311</height>
      </rect>
@@ -103,6 +103,25 @@
       <number>0</number>
      </property>
     </layout>
+   </widget>
+   <widget class="QPushButton" name="pushButton_correct_baselines">
+    <property name="geometry">
+     <rect>
+      <x>10</x>
+      <y>50</y>
+      <width>181</width>
+      <height>31</height>
+     </rect>
+    </property>
+    <property name="font">
+     <font>
+      <family>DejaVu Sans</family>
+      <pointsize>10</pointsize>
+     </font>
+    </property>
+    <property name="text">
+     <string>Apply baseline correction</string>
+    </property>
    </widget>
   </widget>
  </widget>

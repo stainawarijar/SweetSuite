@@ -331,8 +331,11 @@ font-size: 10.5pt</string>
     <property name="prefix">
      <string>±</string>
     </property>
+    <property name="singleStep">
+     <double>0.100000000000000</double>
+    </property>
     <property name="value">
-     <double>1.000000000000000</double>
+     <double>0.100000000000000</double>
     </property>
    </widget>
    <widget class="QSpinBox" name="alignment_min_peaks">
@@ -698,7 +701,7 @@ font-size: 10.5pt</string>
      <double>1.000000000000000</double>
     </property>
    </widget>
-   <widget class="QLabel" name="label_peak_width">
+   <widget class="QLabel" name="label_baseline_correction_window">
     <property name="geometry">
      <rect>
       <x>260</x>
@@ -714,7 +717,7 @@ font-size: 10.5pt</string>
      </font>
     </property>
     <property name="text">
-     <string>Typical peak width (minutes):</string>
+     <string>Correction window (minutes):</string>
     </property>
    </widget>
   </widget>
