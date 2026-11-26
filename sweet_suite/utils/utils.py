@@ -3,6 +3,7 @@ import sys
 
 import numpy as np
 import pandas as pd
+from pandas.io.parsers import TextParser
 
 
 # Limits for xlsx sheets
@@ -39,6 +40,30 @@ def resource_path(relative_path: str) -> str:
         return os.path.join(sys._MEIPASS, relative_path)
     
     return os.path.join(os.path.abspath("."), relative_path)
+
+
+def read_excel(file_path: str) -> pd.DataFrame:
+    """Read an Excel table, trimming text in headers and data cells."""
+    cells = pd.read_excel(file_path, header=None, dtype=object, keep_default_na=False)
+    if cells.empty:
+        return cells
+
+    # Trim before type inference so padded numbers, booleans, and blanks
+    # are interpreted like the corresponding unpadded cells.
+    rows = cells.map(
+        lambda value: value.strip() if isinstance(value, str) else value
+    ).to_numpy().tolist()
+    with TextParser(rows, header=0, skip_blank_lines=False) as parser:
+        data = parser.read()
+
+    if "required" in rows[0]:
+        # Preserve any nonblank marker, including text such as "NA" that
+        # pandas normally interprets as missing.
+        index = rows[0].index("required")
+        markers = pd.Series([row[index] for row in rows[1:]], index=data.index)
+        data["required"] = markers.mask(markers.eq(""))
+
+    return data
 
 
 def write_to_excel(

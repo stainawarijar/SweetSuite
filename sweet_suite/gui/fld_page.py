@@ -75,10 +75,3 @@ class FldPage(QWidget):
         if path:
             self.ui.path_mzxml.clear()
             self.ui.path_mzxml.addItem(path)
-
-    def select_list(self, widget, title: str) -> None:
-        """Select an Excel input list; parsing belongs to the FLD pipeline."""
-        path, _ = QFileDialog.getOpenFileName(self, title, "", "Excel files (*.xlsx)")
-        if path:
-            widget.clear()
-            widget.addItem(path)

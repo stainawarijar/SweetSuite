@@ -847,7 +847,7 @@ class MsBatchWorker(QObject):
 
         # Read in analytes reference Excel file.
         # Then extract the data for the calibrants.
-        analytes_ref = pd.read_excel(analytes_ref_path)
+        analytes_ref = utils.read_excel(analytes_ref_path)
         ref_calibrants = analytes_ref[analytes_ref["calibrant"]]
 
         # Create a list with required output parameters.
@@ -1118,7 +1118,7 @@ class MsBatchWorker(QObject):
         """
         # Read in analytes reference Excel file.
         # Then extract the data for the calibrants.
-        analytes_ref = pd.read_excel(analytes_ref_path)
+        analytes_ref = utils.read_excel(analytes_ref_path)
         ref_calibrants = analytes_ref[analytes_ref["calibrant"]]
 
         # Create a list with required output parameters.

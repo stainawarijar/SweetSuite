@@ -1,7 +1,5 @@
 import time
 
-import pandas as pd
-
 from PyQt6.QtCore import Qt, QThread
 from PyQt6.QtWidgets import QDialog, QMessageBox, QListWidgetItem
 
@@ -187,8 +185,8 @@ class BatchCoordinator:
             )
             return
 
-        alignment_item = ui.path_alignment_list.item(0)
-        if alignment_item is None or not alignment_item.text().strip():
+        alignment_list_df = self.parent.fld_alignment_list_df
+        if alignment_list_df is None:
             UIHelpers.show_message_box(
                 self.parent, title="Missing alignment list",
                 text="Select an LC-FLD alignment list.",
@@ -196,26 +194,9 @@ class BatchCoordinator:
             )
             return
 
-        def read_list(item):
-            if item is None:
-                return None
-            try:
-                return pd.read_excel(item.text())
-            except Exception as e:
-                UIHelpers.show_message_box(
-                    self.parent, title="Invalid LC-FLD list",
-                    text=f"Could not read {item.text()}.",
-                    informative_text=str(e), icon="Warning"
-                )
-                return None
-
-        alignment_list_df = read_list(alignment_item)
-        if alignment_list_df is None:
-            return
-
         self.batch_worker = FldBatchWorker(
             raw_folder_path=folder.text(),
-            peaks_list_df=read_list(ui.path_peaks_list.item(0)),
+            peaks_list_df=self.parent.fld_peaks_list_df,
             alignment_list_df=alignment_list_df,
             alignment_time_window=float(ui.alignment_time_window.value()),
             alignment_sn_cutoff=float(ui.alignment_sn_cutoff.value()),

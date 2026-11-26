@@ -2,6 +2,7 @@ import numpy as np
 import pandas as pd
 from PyQt6.QtWidgets import QFileDialog, QMessageBox
 
+from ...utils import utils
 from ..ui.ui_helpers import UIHelpers
 
 
@@ -101,31 +102,13 @@ class FileHandlers:
         if not file_path:
             return
         
-        # Add file path to UI. 
+        df = self._read_excel_list(file_path, "alignment")
         self.ui.path_alignment_list.clear()
-        self.ui.path_alignment_list.addItem(file_path)
-        
-        # Read Excel file as a Pandas dataframe.
-        df = pd.read_excel(file_path)
-
-        # Check structure of file.
-        if not self.check_alignment_list(df):
-            self.ui.path_alignment_list.clear()
+        if df is None or not self.check_alignment_list(df):
             self.parent.alignment_list_df = None
             return
         
-        # Remove all spaces (leading, trailing and internal) from string
-        # entries. Convert empty strings to NaN.
-        df["required"] = (
-            df["required"].astype(str)
-            .str.replace(r"\s+", "", regex=True)
-        )
-        # Replace empty strings and "nan" strings with actual NaN.
-        # Using mask() avoids the pandas FutureWarning about deprecated
-        # downcasting behavior in replace().
-        df["required"] = df["required"].mask(df["required"].isin(["", "nan"]))
-        
-        # Update data container.
+        self.ui.path_alignment_list.addItem(file_path)
         self.parent.alignment_list_df = df
     
     def open_analytes_list(self) -> None:
@@ -140,16 +123,8 @@ class FileHandlers:
             return
 
         # Validate before replacing a previously loaded file or its mode lock.
-        try:
-            df = pd.read_excel(file_path)
-        except Exception as exc:
-            UIHelpers.show_message_box(
-                self.parent,
-                title="Error opening analytes file",
-                text="Could not read the selected Excel file.",
-                informative_text=str(exc),
-                icon="Critical",
-            )
+        df = self._read_excel_list(file_path, "analytes")
+        if df is None:
             return
 
         # pandas treats the literal "None" as NaN; both mean no mass modifier.
@@ -188,7 +163,7 @@ class FileHandlers:
         else:
             UIHelpers.show_message_box(
                 self.parent,
-                title="Unrecognized file format",
+                title="Incorrect formatting",
                 text="The uploaded file is neither a valid analytes list nor a valid reference file.",
                 informative_text=(
                     "An analytes list must have columns: "
@@ -200,6 +175,68 @@ class FileHandlers:
                 ),
                 icon="Critical"
             )
+
+    def open_fld_alignment_list(self) -> None:
+        """Load and validate an LC-FLD alignment list when selected."""
+        file_path, df = self._read_fld_list("alignment")
+        if not file_path:
+            return
+
+        self.clear_fld_alignment_file()
+        columns = ["peak", "time", "time_window", "sn_cutoff", "required"]
+        if df is None or not self._check_list_columns(df, "alignment", columns):
+            return
+
+        self.parent.fld_ui.path_alignment_list.addItem(file_path)
+        self.parent.fld_alignment_list_df = df
+
+    def open_fld_peaks_list(self) -> None:
+        """Load and validate an LC-FLD peaks list when selected."""
+        file_path, df = self._read_fld_list("peaks")
+        if not file_path:
+            return
+
+        self.clear_fld_peaks_file()
+        columns = ["peak", "time", "integration_window"]
+        if df is None or not self._check_list_columns(df, "peaks", columns):
+            return
+
+        self.parent.fld_ui.path_peaks_list.addItem(file_path)
+        self.parent.fld_peaks_list_df = df
+
+    def clear_fld_alignment_file(self) -> None:
+        """Clear both the displayed path and the loaded LC-FLD alignment list."""
+        self.parent.fld_ui.path_alignment_list.clear()
+        self.parent.fld_alignment_list_df = None
+
+    def clear_fld_peaks_file(self) -> None:
+        """Clear both the displayed path and the loaded LC-FLD peaks list."""
+        self.parent.fld_ui.path_peaks_list.clear()
+        self.parent.fld_peaks_list_df = None
+
+    def _read_fld_list(self, list_name: str) -> tuple[str, pd.DataFrame | None]:
+        """Select and read an LC-FLD workbook, reporting errors immediately."""
+        file_path, _ = QFileDialog.getOpenFileName(
+            self.parent, f"Select LC-FLD {list_name} list", "", "Excel files (*.xlsx)"
+        )
+        if not file_path:
+            return "", None
+
+        return file_path, self._read_excel_list(file_path, list_name)
+
+    def _read_excel_list(self, file_path: str, list_name: str) -> pd.DataFrame | None:
+        """Read the workbook and report read errors before validating its columns."""
+        try:
+            return utils.read_excel(file_path)
+        except Exception as exc:
+            UIHelpers.show_message_box(
+                self.parent,
+                title=f"Error opening {list_name} file",
+                text="Could not read the selected Excel file.",
+                informative_text=str(exc),
+                icon="Critical",
+            )
+            return None
 
     def check_ref_file(self, df: pd.DataFrame) -> bool:
         """Check the structure of an analytes reference file.
@@ -400,22 +437,11 @@ class FileHandlers:
 
         Returns True if correctly formatted, False otherwise.
         """
-        # Check for missing columns.
         columns_required = [
             "mz", "time", "mz_window", "time_window",
             "sn_cutoff", "required"
         ]
-        if not set(df.columns) == set(columns_required):
-            UIHelpers.show_message_box(
-                self.parent,
-                title="Incorrect formatting",
-                text=(
-                    "The alignment file should contain the following"
-                    " columns: 'mz', 'time', 'mz_window', 'time_window',"
-                    " 'sn_cutoff' and `required`."
-                ),
-                icon="Critical"
-            )
+        if not self._check_list_columns(df, "alignment", columns_required):
             return False
         
         # Check for missing entries in required columns.
@@ -441,8 +467,50 @@ class FileHandlers:
             # May be either int or float
             "mz", "time", "mz_window", "time_window", "sn_cutoff"
         ]
-        for col in require_number:
-            non_null = df[col].dropna()  # Other than 'mz' and 'time' can be empty
+        if not self._check_numeric_columns(df, require_number):
+            return False
+
+        # Check for at least 5 alignment features.
+        number = df.shape[0]
+        if number < 5:
+            UIHelpers.show_message_box(
+                self.parent,
+                title="Not enough alignment features",
+                text=(
+                    "At least 5 alignment features are required, "
+                    f"but your file contains only {number}."
+                ),
+                informative_text="Add more alignment features to your file.",
+                icon="Warning"
+            )
+
+        return True
+
+    def _check_list_columns(
+        self, df: pd.DataFrame, list_name: str, columns: list[str]
+    ) -> bool:
+        """Check that workbook headers match the expected names."""
+        if set(df.columns) == set(columns):
+            return True
+
+        names = ", ".join(f"'{column}'" for column in columns[:-1])
+        UIHelpers.show_message_box(
+            self.parent,
+            title="Incorrect formatting",
+            text=(
+                f"The {list_name} file should contain the following "
+                f"columns: {names} and '{columns[-1]}'."
+            ),
+            icon="Critical"
+        )
+        return False
+
+    def _check_numeric_columns(
+        self, df: pd.DataFrame, columns: list[str]
+    ) -> bool:
+        """Check that filled cells in numeric columns are non-negative numbers."""
+        for col in columns:
+            non_null = df[col].dropna()
             if not pd.api.types.is_numeric_dtype(non_null):
                 UIHelpers.show_message_box(
                     self.parent,
@@ -462,20 +530,6 @@ class FileHandlers:
                     icon="Critical"
                 )
                 return False
-
-        # Check for at least 5 alignment features.
-        number = df.shape[0]
-        if number < 5:
-            UIHelpers.show_message_box(
-                self.parent,
-                title="Not enough alignment features",
-                text=(
-                    "At least 5 alignment features are required, "
-                    f"but your file contains only {number}."
-                ),
-                informative_text="Add more alignment features to your file.",
-                icon="Warning"
-            )
 
         return True
 

@@ -152,6 +152,8 @@ class MainWindow(QMainWindow):
         self.alignment_list_df = None
         self.analytes_list_df = None
         self.analytes_ref_df = None
+        self.fld_alignment_list_df = None
+        self.fld_peaks_list_df = None
         self.blocks = None
         self.ms_only_mode = False  # Track whether in MS-only mode
         self.ref_file_mode = False
@@ -484,22 +486,16 @@ class MainWindow(QMainWindow):
             self.fld_form.select_raw_folder
         )
         self.fld_ui.open_peaks_list.clicked.connect(
-            lambda: self.fld_form.select_list(
-                self.fld_ui.path_peaks_list,
-                "Select LC-FLD peaks list",
-            )
+            self.file_handlers.open_fld_peaks_list
         )
         self.fld_ui.open_alignment_list.clicked.connect(
-            lambda: self.fld_form.select_list(
-                self.fld_ui.path_alignment_list,
-                "Select LC-FLD alignment list",
-            )
+            self.file_handlers.open_fld_alignment_list
         )
         self.fld_ui.pushButton_delete_peaks.clicked.connect(
-            self.fld_ui.path_peaks_list.clear
+            self.file_handlers.clear_fld_peaks_file
         )
         self.fld_ui.pushButton_delete_alignment.clicked.connect(
-            self.fld_ui.path_alignment_list.clear
+            self.file_handlers.clear_fld_alignment_file
         )
         # Toolbar actions.
         self.ui.actionAbout.triggered.connect(
