@@ -13,9 +13,6 @@ class AlignmentPeak:
             retention time in which to search for the peak.
         sn_cutoff (float): The minimum signal-to-noise that the peak should
             have to actually be used for alignment.
-        required (bool): Indicates whether the peak is strictly required for
-            alignment. If `True`, the alignment of the corresponding 
-            chromatogram will fail if the S/N if below the cut-off.
     """
 
     def __init__(
@@ -23,8 +20,7 @@ class AlignmentPeak:
         peak: str,
         time_required: float,
         time_window: float,
-        sn_cutoff: float,
-        required: bool
+        sn_cutoff: float
     ):
         """Initialize an alignment peak.
         
@@ -35,16 +31,12 @@ class AlignmentPeak:
                 retention time in which to search for the peak.
             sn_cutoff: The minimum signal-to-noise that the peak should have
                 to actually be used for alignment.
-            required: Indicates whether the peak is strictly required for
-                alignment. If `True`, the alignment of the corresponding 
-                chromatogram will fail if the S/N if below the cut-off.
         """
         self.logger = logging.getLogger(self.__class__.__name__)
         self.peak = peak
         self.time_required = time_required
         self.alignment_time_window = time_window
         self.alignment_sn_cutoff = sn_cutoff
-        self.required = required
 
     def get_info(
         self, 

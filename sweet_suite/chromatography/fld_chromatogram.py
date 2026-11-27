@@ -6,6 +6,7 @@ from numpy.polynomial import Polynomial
 import plotly.express as px
 
 from .alignment import rt_fit_quadratic
+from .alignment import plot_fit_failed
 from .alignment_peak import AlignmentPeak
 from .chromatogram import Chromatogram
 
@@ -200,6 +201,7 @@ class FldChromatogram(Chromatogram):
             element and a matplotlib figure as its second element.
         """
         if self.alignment_peaks is None or len(self.alignment_peaks) == 0:
+            # TODO: Check if this can happen and implement proper handling.
             return
 
         if self.data_baseline_corrected is not None:
@@ -220,31 +222,30 @@ class FldChromatogram(Chromatogram):
             sn = info[1]
 
             if not (np.isfinite(time_observed) and np.isfinite(sn)):
-                if peak.required:
-                    # Mising required peak -> fail alignment.
-                    # TODO: Create figure for missing required peak.
-                    missing_required_fig = None
-                    return (None, missing_required_fig)
-                else:
-                    # TODO: Log a message.
-                    continue
+                self.logger.info(
+                    f"Non-finite retention time or S/N detected for {peak}. "
+                    "The peak will not be used for alignment."
+                )
+                continue
 
             if sn >= peak.alignment_sn_cutoff:
                 alignment_data.append((time_observed, peak.time_required))
-            elif peak.required:
-                # Mising required peak -> fail alignment.
-                # TODO: Create figure for missing required peak.
-                missing_required_fig = None
-                return (None, missing_required_fig)
 
         # Check if there are enough data points for fitting.
         if len(alignment_data) < min_peaks:
-            # TODO: Proper warning message.
-            # TODO: Replace second `None` by a failed alignment figure.
-            failed_fig = None
+            self.logger.warning(
+                "Insufficient number of data points for alignment fit."
+            )
+            failed_fig = plot_fit_failed(
+                points=alignment_data,
+                units="min",
+                title=self.name,
+                subtitle="Alignment fit failed: insufficient number of data points"
+            )
             return (None, failed_fig)
 
         # Get quadratic alignment fit.
+        # This function also returns `tuple[Polynomial, Figure]`
         fit = rt_fit_quadratic(
             points=alignment_data, 
             units="min", 
@@ -276,15 +277,16 @@ class FldChromatogram(Chromatogram):
         times_observed = self.data_roi[:, 0]
         times_aligned = times_observed + poly(times_observed)
 
+        # TODO: Check if the edge cases below actually ever happen in practice.
         if not np.isfinite(times_aligned).all():
             self.logger.warning(
-                f"Alignment rejected for {self.name}: non-finite corrected retention times"
+                f"Alignment rejected for {self.name}: non-finite corrected retention times!"
             )
             return
         
         if not np.all(times_aligned[1:] > times_aligned[:-1]):
             self.logger.warning(
-                f"Alignment rejected for {self.name}: corrected times are not strictly increasing"
+                f"Alignment rejected for {self.name}: corrected times are not strictly increasing!"
             )
             return
         

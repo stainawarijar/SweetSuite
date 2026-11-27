@@ -66,7 +66,7 @@ def plot_fit_quadratic(
     """
     fig, ax = plt.subplots()
 
-    # PLot observed data points.
+    # Plot observed data points.
     ax.scatter(observed_rt, correction, alpha=0.7, color="blue")
 
     # Evaluate the polynomial over the observed retention time range.
@@ -74,7 +74,7 @@ def plot_fit_quadratic(
     y_fit = fit(x_fit)
 
     # Plot the fitted quadratic curve.
-    ax.plot(x_fit, y_fit, color="red")
+    ax.plot(x_fit, y_fit, color="blue")
     ax.set(
         xlabel=f"Observed retention time ({units})",
         ylabel=f"Required retention time correction ({units})",
@@ -86,10 +86,63 @@ def plot_fit_quadratic(
     return fig
 
 
-def plot_failed_fit():
-    # TODO: Function for failed calibration fit when there are not enough
-    # data points.
-    return
+def plot_fit_failed(
+    points: list[tuple[float, float]],
+    units: str,
+    title: str = "",
+    subtitle = None
+) -> Figure:
+    """Create a figure indicating that the alignment fit failed when there are 
+    not enough data points.
+
+    The required retention time corrections are shown on the y-axis, and
+    the observed retention times are shown on the x-axis.
+
+    Args:
+        points: A list of (observed, required) retention time tuples.
+        units: String indicating the units used for retention time (e.g. 
+            'min' or 'sec').
+        title: The title for the plot. Defaults to an empty string.
+        subtitle: A subtitle for the plot. Defaults to `None`.
+
+    Returns:
+        A matplotlib figure.
+    """
+    plot_title = f"{title}\n{subtitle}" if subtitle is not None else title
+
+    fig, ax = plt.subplots()
+    ax.set_title(
+        plot_title,
+        color="red",
+        fontweight="bold",
+        fontsize=11
+    )
+
+    if len(points) == 0:
+        ax.axis("off")
+        ax.text(
+            0.5,
+            0.5,
+            "No alignment peaks available for plotting.",
+            ha="center",
+            va="center",
+            transform=ax.transAxes
+        )
+        fig.tight_layout()
+        return fig
+
+    observed_rt = np.array([point[0] for point in points])
+    expected_rt = np.array([point[1] for point in points])
+    correction = expected_rt - observed_rt
+    
+    ax.scatter(observed_rt, correction, alpha=0.7, color="red")
+    ax.set(
+        xlabel=f"Observed retention time ({units})",
+        ylabel=f"Required retention time correction ({units})"
+    )
+    fig.tight_layout()
+
+    return fig
 
 
 def fit_power(

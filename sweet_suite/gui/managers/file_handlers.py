@@ -183,8 +183,30 @@ class FileHandlers:
             return
 
         self.clear_fld_alignment_file()
-        columns = ["peak", "time", "time_window", "sn_cutoff", "required"]
+        columns = ["peak", "time", "time_window", "sn_cutoff"]
         if df is None or not self._check_list_columns(df, "alignment", columns):
+            return
+
+        if df[["peak", "time"]].isna().any(axis=None):
+            UIHelpers.show_message_box(
+                self.parent,
+                title="Missing entries",
+                text="Columns 'peak' and 'time' must be filled in every row.",
+                icon="Critical",
+            )
+            return
+
+        minimum_peaks = 4
+        if len(df) < minimum_peaks:
+            UIHelpers.show_message_box(
+                self.parent,
+                title="Not enough alignment peaks",
+                text=(
+                    f"The alignment file must specify at least {minimum_peaks} peaks. "
+                    f"It contains {len(df)}."
+                ),
+                icon="Critical",
+            )
             return
 
         self.parent.fld_ui.path_alignment_list.addItem(file_path)

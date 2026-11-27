@@ -290,8 +290,7 @@ class FldBatchWorker(QObject):
                 sn_cutoff = (
                     self.alignment_sn_cutoff if pd.isnull(row["sn_cutoff"])
                     else float(row["sn_cutoff"])
-                ),
-                required = not pd.isnull(row["required"])
+                )
             ) for _, row in self.alignment_list_df.iterrows()
         ], key=lambda feature: feature.time_required)
 
@@ -332,31 +331,27 @@ class FldBatchWorker(QObject):
                 poly, fig = fit[0], fit[1]
 
                 if poly is not None:
-                    try:
-                        # Apply polynomial fit to get aligned data.
-                        data_aligned = chrom.get_aligned_data(poly=poly)
-                        if data_aligned is not None:
-                            # Write aligned data to a tab-separated text file.
-                            np.savetxt(
-                                Path(path).with_name(f"aligned-{Path(path).name}"),
-                                data_aligned,
-                                delimiter="\t", fmt="%.8f"
-                            )
-                            pdf.savefig(fig)
-                            self.logger.info(
-                                f"Alignment fit successful for {os.path.basename(path)}"
-                            )
-                        else:
-                            np.savetxt(
-                                Path(path).with_name(f"unaligned-{Path(path).name}"),
-                                np.empty(shape=0)
-                            )
-                            self.logger.info(
-                                f"Alignment fit failed for {os.path.basename(path)}"
-                            )
-                    finally:
-                        plt.close(fig)
-
+                    # Apply polynomial fit to get aligned data.
+                    data_aligned = chrom.get_aligned_data(poly=poly)
+                    if data_aligned is not None:
+                        # Write aligned data to a tab-separated text file.
+                        np.savetxt(
+                            Path(path).with_name(f"aligned-{Path(path).name}"),
+                            data_aligned,
+                            delimiter="\t", fmt="%.8f"
+                        )
+                        pdf.savefig(fig)
+                        self.logger.info(
+                            f"Alignment fit successful for {os.path.basename(path)}"
+                        )
+                    else:
+                        np.savetxt(
+                            Path(path).with_name(f"unaligned-{Path(path).name}"),
+                            np.empty(shape=0)
+                        )
+                        self.logger.info(
+                            f"Alignment fit failed for {os.path.basename(path)}"
+                        )
                 else:
                     np.savetxt(
                         Path(path).with_name(f"unaligned-{Path(path).name}"),
@@ -365,6 +360,12 @@ class FldBatchWorker(QObject):
                     self.logger.info(
                         f"Alignment fit failed for {os.path.basename(path)}"
                     )
+
+                if fig is not None:
+                    try:
+                        pdf.savefig(fig)
+                    finally:
+                        plt.close(fig)
 
                 percentage = round((idx + 1) / n * 100)
                 self.alignment_progress.emit(percentage)
