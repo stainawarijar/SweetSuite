@@ -30,6 +30,22 @@ body { padding: 2px; box-sizing: border-box; }
 """
 
 
+def _load_chromatogram(filepath):
+    """Read a raw LC-FLD export or a two-column aligned text file."""
+    try:
+        data = parse_fld_txt_file(filepath)
+    except (OSError, ValueError, StopIteration):
+        pass
+    else:
+        if data.ndim == 2 and len(data) >= 2:
+            return data
+
+    data = np.loadtxt(filepath, ndmin=2)
+    if data.shape[0] < 2 or data.shape[1] != 2 or not np.isfinite(data).all():
+        raise ValueError("Expected at least two rows of finite retention times and intensities.")
+    return data
+
+
 class ChromatogramWindow(QMainWindow):
     """Keep controls native and embed Plotly in the bottom widget."""
 
@@ -100,16 +116,18 @@ class ChromatogramWindow(QMainWindow):
         chromatograms, errors = [], []
         for filepath in filepaths:
             try:
-                data = parse_fld_txt_file(filepath)
-                if data.ndim != 2 or len(data) < 2:
-                    raise ValueError("No chromatogram data found.")
-            except Exception as exc:
+                data = _load_chromatogram(filepath)
+            except Exception:
                 logger.exception("Failed to load chromatogram: %s", filepath)
-                errors.append(f"{filepath}: {exc}")
+                errors.append(filepath)
                 continue
             chromatograms.append((filepath, data))
         if errors:
-            QMessageBox.warning(self, "Could not open chromatograms", "\n\n".join(errors))
+            QMessageBox.warning(
+                self, "Could not open chromatograms",
+                "The following files could not be read as LC-FLD chromatograms.\n\n"
+                + "\n".join(errors),
+            )
         if not chromatograms:
             return
 
