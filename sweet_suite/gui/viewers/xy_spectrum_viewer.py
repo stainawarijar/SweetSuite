@@ -12,16 +12,14 @@ from PyQt6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
 from PyQt6.QtWebEngineWidgets import QWebEngineView
 from PyQt6.QtWidgets import QDialog, QFileDialog, QMessageBox, QVBoxLayout
 
+from . import SPECTRUM_COLORS
+
 logger = logging.getLogger(__name__)
 
 
 _open_viewers = set()
 MAX_POINTS = 10000  # rendering budget per spectrum
 MAX_SPECTRA = 10
-SPECTRUM_COLORS = (
-    "#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd",
-    "#8c564b", "#e377c2", "#7f7f7f", "#bcbd22", "#17becf",
-)
 
 
 def display_data(mz, intensity, xmin, xmax, max_points=MAX_POINTS):

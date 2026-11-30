@@ -202,6 +202,7 @@ class BatchCoordinator:
             alignment_sn_cutoff=float(ui.alignment_sn_cutoff.value()),
             alignment_min_peaks=int(ui.alignment_min_peaks.value()),
             quantitate_aligned_only=ui.quantify_aligned.isChecked(),
+            correct_baseline=ui.correct_baseline.isChecked(),
             roi_start=float(ui.roi_start.value()),
             roi_end=float(ui.roi_end.value()),
             peak_width=float(ui.peak_width.value()),

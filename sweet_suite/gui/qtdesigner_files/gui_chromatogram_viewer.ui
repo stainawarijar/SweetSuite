@@ -7,7 +7,7 @@
     <x>0</x>
     <y>0</y>
     <width>831</width>
-    <height>431</height>
+    <height>449</height>
    </rect>
   </property>
   <property name="sizePolicy">
@@ -41,15 +41,23 @@
      <rect>
       <x>10</x>
       <y>10</y>
-      <width>181</width>
-      <height>31</height>
+      <width>188</width>
+      <height>26</height>
      </rect>
     </property>
     <property name="font">
      <font>
       <family>DejaVu Sans</family>
       <pointsize>10</pointsize>
+      <weight>75</weight>
+      <bold>true</bold>
      </font>
+    </property>
+    <property name="styleSheet">
+     <string notr="true">background-color: lightblue;
+color: black;
+font-size: 10pt;
+font-weight: bold;</string>
     </property>
     <property name="text">
      <string>Open chromatograms...</string>
@@ -58,10 +66,10 @@
    <widget class="QListWidget" name="path_chromatograms">
     <property name="geometry">
      <rect>
-      <x>200</x>
+      <x>210</x>
       <y>10</y>
-      <width>621</width>
-      <height>91</height>
+      <width>611</width>
+      <height>111</height>
      </rect>
     </property>
     <property name="styleSheet">
@@ -81,7 +89,7 @@
     <property name="geometry">
      <rect>
       <x>10</x>
-      <y>110</y>
+      <y>130</y>
       <width>811</width>
       <height>311</height>
      </rect>
@@ -104,13 +112,40 @@
      </property>
     </layout>
    </widget>
-   <widget class="QPushButton" name="pushButton_correct_baselines">
+   <widget class="QPushButton" name="pushButton_clear_list">
     <property name="geometry">
      <rect>
       <x>10</x>
       <y>50</y>
-      <width>181</width>
-      <height>31</height>
+      <width>188</width>
+      <height>26</height>
+     </rect>
+    </property>
+    <property name="font">
+     <font>
+      <family>DejaVu Sans</family>
+      <pointsize>10</pointsize>
+      <weight>75</weight>
+      <bold>true</bold>
+     </font>
+    </property>
+    <property name="styleSheet">
+     <string notr="true">background-color: #8B0000;
+font-weight: bold;
+color: white;
+font-size: 10pt;</string>
+    </property>
+    <property name="text">
+     <string>Clear list</string>
+    </property>
+   </widget>
+   <widget class="QPushButton" name="pushButton_correct_baselines">
+    <property name="geometry">
+     <rect>
+      <x>10</x>
+      <y>90</y>
+      <width>188</width>
+      <height>26</height>
      </rect>
     </property>
     <property name="font">

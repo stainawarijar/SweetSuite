@@ -4,17 +4,12 @@ import logging
 import os
 
 import numpy as np
-import plotly.graph_objects as go
-from plotly.offline import get_plotlyjs
 from PyQt6.QtCore import Qt
-from PyQt6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
-from PyQt6.QtWebEngineWidgets import QWebEngineView
 from PyQt6.QtWidgets import QFileDialog, QGridLayout, QMainWindow, QMessageBox
 
-from ...chromatography.fld_chromatogram import FldChromatogram
 from ...chromatography.helpers import parse_fld_txt_file
 from ..qtdesigner_files.gui_chromatogram_viewer import Ui_ChromatogramWindow
-from .xy_spectrum_viewer import SPECTRUM_COLORS
+from . import SPECTRUM_COLORS
 
 logger = logging.getLogger(__name__)
 _open_viewers = set()
@@ -69,41 +64,53 @@ class ChromatogramWindow(QMainWindow):
 
         self._fld_ui = fld_ui
         self._raw_chromatograms = []
+        self._set_baseline_view(corrected=False)
         self._figure = None
         self._plot_ready = False
-        self.plot_view = QWebEngineView(self.ui.plotContainer)
-        self._profile = QWebEngineProfile(self)
-        self.plot_view.setPage(QWebEnginePage(self._profile, self.plot_view))
-        self.ui.plotContainer.layout().addWidget(self.plot_view)
-        self.plot_view.loadFinished.connect(self._initialize_plot)
-        self.plot_view.setHtml(_PLOT_HTML)
+        self.plot_view = None
 
         self.ui.pushButton_open_chromatogram.clicked.connect(self.open_chromatograms)
+        self.ui.pushButton_clear_list.setEnabled(False)
+        self.ui.pushButton_clear_list.clicked.connect(self.clear_chromatograms)
         self.ui.pushButton_correct_baselines.setEnabled(False)
-        self.ui.pushButton_correct_baselines.clicked.connect(self.apply_baseline_correction)
+        self.ui.pushButton_correct_baselines.clicked.connect(self._toggle_baseline_correction)
         self._apply_resizable_layout()
         self.setMinimumSize(launch_size)
         self.resize(launch_size)
 
+    def _create_plot_view(self):
+        """Start Qt WebEngine when there are traces to display."""
+        from PyQt6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
+        from PyQt6.QtWebEngineWidgets import QWebEngineView
+
+        self._profile = QWebEngineProfile(self)
+        plot_view = QWebEngineView(self.ui.plotContainer)
+        plot_view.setPage(QWebEnginePage(self._profile, plot_view))
+        self.plot_view = plot_view
+        self.ui.plotContainer.layout().addWidget(plot_view)
+        plot_view.loadFinished.connect(self._initialize_plot)
+        plot_view.setHtml(_PLOT_HTML)
+
     def _apply_resizable_layout(self):
         """Keep the controls at their designed size and let the plot expand."""
         ui = self.ui
-        ui.pushButton_open_chromatogram.setFixedSize(
-            ui.pushButton_open_chromatogram.size())
-        ui.pushButton_correct_baselines.setFixedSize(
-            ui.pushButton_correct_baselines.size())
         ui.path_chromatograms.setFixedHeight(ui.path_chromatograms.height())
         layout = QGridLayout(ui.centralwidget)
         layout.setContentsMargins(10, 10, 10, 10)
-        layout.setSpacing(9)
-        layout.addWidget(ui.pushButton_open_chromatogram, 0, 0,
-                         Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
-        layout.addWidget(ui.pushButton_correct_baselines, 1, 0,
-                         Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
-        layout.addWidget(ui.path_chromatograms, 0, 1, 2, 1)
-        layout.addWidget(ui.plotContainer, 2, 0, 1, 2)
+        layout.setHorizontalSpacing(12)
+        layout.setVerticalSpacing(6)
+        buttons = (
+            ui.pushButton_open_chromatogram,
+            ui.pushButton_clear_list,
+            ui.pushButton_correct_baselines,
+        )
+        for row, button in enumerate(buttons):
+            button.setFixedSize(button.size())
+            layout.addWidget(button, row, 0, Qt.AlignmentFlag.AlignLeft)
+        layout.addWidget(ui.path_chromatograms, 0, 1, 3, 1)
+        layout.addWidget(ui.plotContainer, 3, 0, 1, 2)
         layout.setColumnStretch(1, 1)
-        layout.setRowStretch(2, 1)
+        layout.setRowStretch(3, 1)
 
     def open_chromatograms(self):
         """Select FLD text files, list their paths and plot them."""
@@ -131,16 +138,49 @@ class ChromatogramWindow(QMainWindow):
         if not chromatograms:
             return
 
+        try:
+            self.plot_chromatograms(chromatograms)
+        except Exception as exc:
+            logger.exception("Failed to plot LC-FLD chromatograms")
+            QMessageBox.warning(self, "Could not plot chromatograms", str(exc))
+            return
         self.ui.path_chromatograms.clear()
         self.ui.path_chromatograms.addItems([path for path, _ in chromatograms])
         self._raw_chromatograms = chromatograms
-        self.plot_chromatograms(chromatograms)
+        self._set_baseline_view(corrected=False)
+        self.ui.pushButton_clear_list.setEnabled(True)
         self.ui.pushButton_correct_baselines.setEnabled(self._fld_ui is not None)
+
+    def clear_chromatograms(self):
+        """Discard the loaded chromatograms and reset the view."""
+        self.ui.path_chromatograms.clear()
+        self._raw_chromatograms.clear()
+        self._figure = None
+        self._set_baseline_view(corrected=False)
+        self.ui.pushButton_clear_list.setEnabled(False)
+        self.ui.pushButton_correct_baselines.setEnabled(False)
+        self._render_plot()
+
+    def _set_baseline_view(self, *, corrected):
+        self._showing_corrected = corrected
+        self.ui.pushButton_correct_baselines.setText(
+            self.tr("Show raw chromatograms") if corrected
+            else self.tr("Apply baseline correction")
+        )
+
+    def _toggle_baseline_correction(self):
+        """Restore the raw traces or correct them with the current LC-FLD settings."""
+        if self._showing_corrected:
+            self.plot_chromatograms(self._raw_chromatograms)
+            self._set_baseline_view(corrected=False)
+        else:
+            self.apply_baseline_correction()
 
     def apply_baseline_correction(self):
         """Correct the loaded chromatograms with the current LC-FLD settings."""
         if not self._raw_chromatograms or self._fld_ui is None:
             return
+        from ...chromatography.fld_chromatogram import FldChromatogram
 
         settings = self._fld_ui
         start_time = settings.roi_start.value()
@@ -168,9 +208,14 @@ class ChromatogramWindow(QMainWindow):
                 return
             corrected.append((path, chromatogram.data_baseline_corrected))
         self.plot_chromatograms(corrected, yaxis_title="Baseline-corrected intensity")
+        self._set_baseline_view(corrected=True)
 
     def plot_chromatograms(self, chromatograms, *, yaxis_title="Intensity"):
         """Overlay chromatograms, each in its own color."""
+        if self.plot_view is None:
+            self._create_plot_view()
+        import plotly.graph_objects as go
+
         basenames = [os.path.basename(path) for path, _ in chromatograms]
         figure = go.Figure()
         for index, ((path, data), basename) in enumerate(zip(chromatograms, basenames)):
@@ -193,13 +238,18 @@ class ChromatogramWindow(QMainWindow):
         if not loaded:
             logger.error("Failed to load the LC-FLD plot page")
             return
+        from plotly.offline import get_plotlyjs
+
         # Pass the Plotly bundle separately to avoid Qt's setHtml size limit.
         self.plot_view.page().runJavaScript(get_plotlyjs())
         self._plot_ready = True
         self._render_plot()
 
     def _render_plot(self):
-        if not self._plot_ready or self._figure is None:
+        if not self._plot_ready:
+            return
+        if self._figure is None:
+            self.plot_view.page().runJavaScript("Plotly.purge('chromatogram');")
             return
         self.plot_view.page().runJavaScript(
             f"{{ const figure = {self._figure.to_json()};"

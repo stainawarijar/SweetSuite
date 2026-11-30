@@ -7,7 +7,7 @@
     <x>0</x>
     <y>0</y>
     <width>761</width>
-    <height>551</height>
+    <height>520</height>
    </rect>
   </property>
   <property name="windowTitle">
@@ -45,7 +45,7 @@ QListWidget {
      <x>10</x>
      <y>10</y>
      <width>491</width>
-     <height>341</height>
+     <height>291</height>
     </rect>
    </property>
    <property name="frameShape">
@@ -203,7 +203,7 @@ font-size: 10.5pt</string>
      <x>510</x>
      <y>10</y>
      <width>241</width>
-     <height>341</height>
+     <height>291</height>
     </rect>
    </property>
    <property name="frameShape">
@@ -431,9 +431,9 @@ font-size: 10.5pt</string>
    <property name="geometry">
     <rect>
      <x>510</x>
-     <y>360</y>
+     <y>310</y>
      <width>241</width>
-     <height>181</height>
+     <height>201</height>
     </rect>
    </property>
    <property name="frameShape">
@@ -503,7 +503,7 @@ font-size: 10.5pt</string>
     <property name="geometry">
      <rect>
       <x>20</x>
-      <y>140</y>
+      <y>160</y>
       <width>201</width>
       <height>31</height>
      </rect>
@@ -523,7 +523,7 @@ font-weight: bold;</string>
      <rect>
       <x>7</x>
       <y>110</y>
-      <width>231</width>
+      <width>221</width>
       <height>18</height>
      </rect>
     </property>
@@ -568,14 +568,39 @@ font-size: 10.5pt</string>
      <string>Batch process</string>
     </property>
    </widget>
+   <widget class="QCheckBox" name="correct_baseline">
+    <property name="geometry">
+     <rect>
+      <x>7</x>
+      <y>135</y>
+      <width>221</width>
+      <height>18</height>
+     </rect>
+    </property>
+    <property name="font">
+     <font>
+      <family>DejaVu Sans</family>
+      <pointsize>9</pointsize>
+     </font>
+    </property>
+    <property name="styleSheet">
+     <string notr="true">font-size: 9pt</string>
+    </property>
+    <property name="text">
+     <string>Apply baseline correction</string>
+    </property>
+    <property name="checked">
+     <bool>true</bool>
+    </property>
+   </widget>
   </widget>
   <widget class="QFrame" name="frame_roi">
    <property name="geometry">
     <rect>
      <x>10</x>
-     <y>360</y>
+     <y>310</y>
      <width>491</width>
-     <height>181</height>
+     <height>201</height>
     </rect>
    </property>
    <property name="frameShape">
@@ -610,22 +635,6 @@ font-size: 10.5pt</string>
     </property>
     <property name="alignment">
      <set>Qt::AlignCenter</set>
-    </property>
-   </widget>
-   <widget class="QDoubleSpinBox" name="roi_start">
-    <property name="geometry">
-     <rect>
-      <x>10</x>
-      <y>70</y>
-      <width>221</width>
-      <height>22</height>
-     </rect>
-    </property>
-    <property name="maximum">
-     <double>1000.000000000000000</double>
-    </property>
-    <property name="value">
-     <double>5.000000000000000</double>
     </property>
    </widget>
    <widget class="QLabel" name="label_roi_start">
@@ -663,6 +672,22 @@ font-size: 10.5pt</string>
      <double>30.000000000000000</double>
     </property>
    </widget>
+   <widget class="QDoubleSpinBox" name="roi_start">
+    <property name="geometry">
+     <rect>
+      <x>10</x>
+      <y>70</y>
+      <width>221</width>
+      <height>22</height>
+     </rect>
+    </property>
+    <property name="maximum">
+     <double>1000.000000000000000</double>
+    </property>
+    <property name="value">
+     <double>5.000000000000000</double>
+    </property>
+   </widget>
    <widget class="QLabel" name="label_roi_end">
     <property name="geometry">
      <rect>
@@ -682,25 +707,6 @@ font-size: 10.5pt</string>
      <string>End region of interest (minutes):</string>
     </property>
    </widget>
-   <widget class="QDoubleSpinBox" name="peak_width">
-    <property name="geometry">
-     <rect>
-      <x>260</x>
-      <y>70</y>
-      <width>221</width>
-      <height>22</height>
-     </rect>
-    </property>
-    <property name="maximum">
-     <double>10.000000000000000</double>
-    </property>
-    <property name="singleStep">
-     <double>0.100000000000000</double>
-    </property>
-    <property name="value">
-     <double>1.000000000000000</double>
-    </property>
-   </widget>
    <widget class="QLabel" name="label_baseline_correction_window">
     <property name="geometry">
      <rect>
@@ -718,6 +724,25 @@ font-size: 10.5pt</string>
     </property>
     <property name="text">
      <string>Correction window (minutes):</string>
+    </property>
+   </widget>
+   <widget class="QDoubleSpinBox" name="peak_width">
+    <property name="geometry">
+     <rect>
+      <x>260</x>
+      <y>70</y>
+      <width>221</width>
+      <height>22</height>
+     </rect>
+    </property>
+    <property name="maximum">
+     <double>10.000000000000000</double>
+    </property>
+    <property name="singleStep">
+     <double>0.100000000000000</double>
+    </property>
+    <property name="value">
+     <double>1.000000000000000</double>
     </property>
    </widget>
   </widget>

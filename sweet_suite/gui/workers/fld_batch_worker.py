@@ -15,6 +15,7 @@ from ... import __version__
 from ...chromatography.alignment_peak import AlignmentPeak
 from ...chromatography.fld_chromatogram import FldChromatogram
 from ...chromatography.helpers import parse_fld_txt_file
+from ...reporting import fld_tables
 
 
 class FldBatchWorker(QObject):
@@ -36,12 +37,12 @@ class FldBatchWorker(QObject):
         alignment_sn_cutoff: float,
         alignment_min_peaks: int, 
         quantitate_aligned_only: bool,
+        correct_baseline: bool,
         parent=None,
         roi_start: float = -np.inf,
         roi_end: float = np.inf,
         peak_width: float = 1.0,
-        integration_window: float = 1.0,
-        correct_baseline: bool = True
+        integration_window: float = 1.0
     ):
         super().__init__(parent)
         self.start_time = datetime.now().strftime("%d-%m-%Y_%H%M%S")
@@ -54,11 +55,11 @@ class FldBatchWorker(QObject):
         self.alignment_sn_cutoff = alignment_sn_cutoff
         self.alignment_min_peaks = alignment_min_peaks
         self.quantitate_aligned_only = quantitate_aligned_only
+        self.correct_baseline = correct_baseline
         self.roi_start = roi_start
         self.roi_end = roi_end
         self.peak_width = peak_width
         self.integration_window = integration_window
-        self.correct_baseline = correct_baseline
         self.excel_path = self.get_output_excel_path()
         self.stop_requested = False
 
@@ -105,7 +106,7 @@ class FldBatchWorker(QObject):
         elif len(self.alignment_list_df) < self.alignment_min_peaks:
             self.logger.error("Not enough alignment peaks specified")
             self.error.emit(
-                "Specify more alignment peaks specified",
+                "Specify more alignment peaks",
                 "The provided alignment list does not contain enough peaks.",
                 f"{len(self.alignment_list_df)} peaks are specified, but at least {self.alignment_min_peaks} are required.",
                 "Warning"
@@ -164,7 +165,7 @@ class FldBatchWorker(QObject):
             self.aborted.emit()
             return
 
-        # TODO: Quantitation
+        # TODO: Quantitation + QC criteria (residual RT, S/N and GPQ).
         if self.peaks_list_df is None:
             quantitation_results = None
         else:
@@ -193,7 +194,7 @@ class FldBatchWorker(QObject):
                 return
 
         # NOTE Temporary finished emit
-        # TODO Remove
+        # TODO Remove when quantitation is implemented
         self.logger.info("FldBatchWorker alignment finished")
         self.finished.emit(True)
 

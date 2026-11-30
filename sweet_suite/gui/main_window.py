@@ -34,7 +34,7 @@ def launch_xy_viewer(*args, **kwargs):
     return _launch_xy_viewer(*args, **kwargs)
 
 def launch_chromatogram_viewer(parent=None, *, fld_ui=None):
-    """Load Plotly and WebEngine only when the chromatogram tool is opened."""
+    """Import and launch the chromatogram viewer on demand."""
     from .viewers.chromatogram_viewer import launch_chromatogram_viewer as launch
     return launch(parent, fld_ui=fld_ui)
 
