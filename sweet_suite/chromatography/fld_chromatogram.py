@@ -9,15 +9,14 @@ from .alignment import rt_fit_quadratic
 from .alignment import plot_fit_failed
 from .alignment_peak import AlignmentPeak
 from .chromatogram import Chromatogram
+from .target_peak import TargetPeak
 
 
 class FldChromatogram(Chromatogram):
     """Represents and HPLC-FLD chromatogram.
     
     Attributes:
-        peak_width (float): ...
-        data_baseline_corrected (np.ndarray | None): ...
-        alignment_peaks (list[AlignmentPeak] | None): ...
+        ...
     """
 
     def __init__(
@@ -27,7 +26,8 @@ class FldChromatogram(Chromatogram):
         start_time: float = -np.inf,
         end_time: float = +np.inf,
         peak_width: float = 1.0,
-        alignment_peaks: list[AlignmentPeak] | None = None
+        alignment_peaks: list[AlignmentPeak] | None = None,
+        target_peaks: list[TargetPeak] | None = None
     ):
         """
         Args:
@@ -47,11 +47,12 @@ class FldChromatogram(Chromatogram):
                 Only required when performing retention time alignment.
         """
         self.logger = logging.getLogger(self.__class__.__name__)
+        self.name = name
         self.data_baseline_corrected = None
+        super().__init__(data, start_time, end_time)
         self.peak_width = peak_width
         self.alignment_peaks = alignment_peaks
-        self.name = name
-        super().__init__(data, start_time, end_time)
+        self.target_peaks = target_peaks
 
     @staticmethod
     def parse_number(value):
@@ -200,10 +201,6 @@ class FldChromatogram(Chromatogram):
             A tuple containing a NumPy Polynomial fit object as its first 
             element and a matplotlib figure as its second element.
         """
-        if self.alignment_peaks is None or len(self.alignment_peaks) == 0:
-            # TODO: Check if this can happen and implement proper handling.
-            return
-
         if self.data_baseline_corrected is not None:
             data = self.data_baseline_corrected
         else:
@@ -222,10 +219,6 @@ class FldChromatogram(Chromatogram):
             sn = info[1]
 
             if not (np.isfinite(time_observed) and np.isfinite(sn)):
-                self.logger.info(
-                    f"Non-finite retention time or S/N detected for {peak}. "
-                    "The peak will not be used for alignment."
-                )
                 continue
 
             if sn >= peak.alignment_sn_cutoff:
@@ -273,8 +266,13 @@ class FldChromatogram(Chromatogram):
             retention times include non-finite values or when the corrected
             times are not strictly increasing.
         """
-        intensities = self.data_roi[:, 1]
-        times_observed = self.data_roi[:, 0]
+        if self.data_baseline_corrected is not None:
+            data = self.data_baseline_corrected
+        else:
+            data = self.data_roi
+
+        intensities = data[:, 1]
+        times_observed = data[:, 0]
         times_aligned = times_observed + poly(times_observed)
 
         # TODO: Check if the edge cases below actually ever happen in practice.
@@ -291,6 +289,36 @@ class FldChromatogram(Chromatogram):
             return
         
         return np.column_stack((times_aligned, intensities))
+
+    def quantify_peaks(self) -> dict:
+        """Quantify peak areas and report QC parameters.
+
+        This function collects for each peak a dictionary containing the
+        background-subtracted peak area, retention time residual, S/N and
+        Gaussian Peak Quality (GPQ) score.
+
+        Returns:
+            A nested dictionary: peak names as keys and dictionaries containing
+            peak areas and QC parameters as values.
+        """
+        if self.data_baseline_corrected is not None:
+            data = self.data_baseline_corrected
+        else:
+            data = self.data_roi
+
+        background = self.background_and_noise[0]
+        noise = self.background_and_noise[1]
+
+        results = {
+            peak.name: peak.quantify(
+                data=data,
+                background=background,
+                noise=noise
+            )
+            for peak in self.target_peaks
+        }
+
+        return results
 
     def plotly(self):
         """Create an interactive Plotly figure of the chromatographic data

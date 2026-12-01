@@ -15,6 +15,7 @@ from ... import __version__
 from ...chromatography.alignment_peak import AlignmentPeak
 from ...chromatography.fld_chromatogram import FldChromatogram
 from ...chromatography.helpers import parse_fld_txt_file
+from ...chromatography.target_peak import TargetPeak
 from ...reporting import fld_tables
 
 
@@ -116,7 +117,8 @@ class FldBatchWorker(QObject):
         
         else:
             try:
-                # Collect all .txt file paths
+                # Collect all .txt file paths.
+                # This excludes files with 'aligned' or 'unaligned' prefix.
                 txt_file_paths = self.get_txt_file_paths(subset="raw")
 
                 # Check if there actually are files.
@@ -145,8 +147,7 @@ class FldBatchWorker(QObject):
 
             except Exception as exc:
                 self.logger.exception(
-                    "Unexpected error during alignment: "
-                    f"{str(exc)}"
+                    f"Unexpected error during alignment: {str(exc)}"
                 )
                 self.error.emit(
                     "Processing error",
@@ -165,24 +166,50 @@ class FldBatchWorker(QObject):
             self.aborted.emit()
             return
 
-        # TODO: Quantitation + QC criteria (residual RT, S/N and GPQ).
+        # Quantitation + QC criteria (residual RT, S/N and GPQ).
         if self.peaks_list_df is None:
             quantitation_results = None
         else:
             try:
-                print("Quantitation code where are you?")
-                # NOTE None-aligned file: assume Thermo format
-                # NOTE Aligned file: assume simple tab-separated txt format
-                quantitation_results = self.quantify()  # Returns False for now.
+                # Collect .txt file path.
+                if self.quantitate_aligned_only:
+                    txt_file_paths = self.get_txt_file_paths(subset="aligned")
+                    if len(txt_file_paths) == 0:
+                        self.logger.warning("Batch directory contained no aligned files")    
+                        self.error.emit(
+                            "Empty directory",
+                            "The specified folder contains no aligned files.",
+                            "",
+                            "Warning"
+                        )
+                        self.finished.emit(False)
+                        return
+                else:
+                    txt_file_paths = self.get_txt_file_paths(subset="all")
+                    if len(txt_file_paths) == 0:
+                        self.logger.warning("Batch directory contained no text files")
+                        self.error.emit(
+                            "Empty directory",
+                            "The specified folder contains no text files.",
+                            "",
+                            "Warning"
+                        )
+                        self.finished.emit(False)
+                        return
+
+                self.logger.info(
+                    f"Found {len(txt_file_paths)} text files for quantitation"
+                )
+
+                quantitation_results = self.quantify_txt_files(txt_file_paths)
 
                 # Check if batch processing was aborted during quantitation.
-                if not quantitation_results:
+                if quantitation_results is None:
                     return
 
             except Exception as exc:
                 self.logger.exception(
-                    "Unexpected error during quantitation: ",
-                    f"{str(exc)}"
+                    f"Unexpected error during quantitation: {str(exc)}"
                 )
                 self.error.emit(
                     "Processing error",
@@ -282,8 +309,8 @@ class FldBatchWorker(QObject):
         # Create a list with alignment peaks.
         alignment_peaks = sorted([
             AlignmentPeak(
-                peak=str(row["peak"]),
-                time_required = float(row["time"]),
+                name=str(row["peak"]),
+                time_required=float(row["time"]),
                 time_window=(
                     self.alignment_time_window if pd.isnull(row["time_window"])
                     else float(row["time_window"])
@@ -293,7 +320,7 @@ class FldBatchWorker(QObject):
                     else float(row["sn_cutoff"])
                 )
             ) for _, row in self.alignment_list_df.iterrows()
-        ], key=lambda feature: feature.time_required)
+        ], key=lambda peak: peak.time_required)
 
         # Set path to pdf with figures.
         pdf_path = os.path.join(
@@ -339,6 +366,7 @@ class FldBatchWorker(QObject):
                         np.savetxt(
                             Path(path).with_name(f"aligned-{Path(path).name}"),
                             data_aligned,
+                            header=f"Baseline-corrected: {self.correct_baseline}\n\ntime (min)\tintensity",
                             delimiter="\t", fmt="%.8f"
                         )
                         pdf.savefig(fig)
@@ -373,10 +401,71 @@ class FldBatchWorker(QObject):
 
             return True
 
-    def quantify(
-        self
+    def quantify_txt_files(
+        self,
+        txt_file_paths: list[str]
     ) -> bool:
+        """Quantify chromatographic peak areas and determine QC parameters.
+
+        A filename without an 'aligned' prefix is assumed to be a raw Thermo
+        file without any baseline correction applied yet. A filename with
+        an 'aligned' prefix is assumed to be a simple tab-separated file
+        generated by SweetSuite, containing a header that specifies whether
+        baseline correction was already applied.
+
+        Args:
+            txt_file_paths: A list containing paths to the chromatogram text
+                files.
+
+        Returns:
+            `True` if the quantitation batch process finished, `False` if it 
+            was aborted.
         """
-        """
-        # TODO: Quantitation
-        return False
+        target_peaks = sorted([
+            TargetPeak(
+                name=str(row["peak"]),
+                time=float(row["time"]),
+                integration_window=(
+                    self.integration_window if pd.isnull(row["integration_window"])
+                    else float(row["integration_window"])
+                )
+            ) for _, row in self.peaks_list_df.iterrows()
+        ], key=lambda peak: peak.time)
+
+        # Loop over file paths.
+        n = len(txt_file_paths)
+        for idx, path in enumerate(txt_file_paths):
+            # Check if stop was requested.
+            if self.stop_requested:
+                self.logger.info("FldBatchWorker stop requested during quantitation")
+                self.aborted.emit()
+                return False
+
+            # Read in chromatogram data depending on filename, and determine
+            # whether the data was baseline-corrected.
+            if os.path.basename(path).startswith("aligned"):
+                data = np.loadtxt(path)
+                with open(path, "r") as f:
+                    baseline_corrected = f.readline().split(":")[1].strip() == "True"
+            else:
+                data = parse_fld_txt_file(path)
+                baseline_corrected = False
+        
+            # Create an `FldChromatogram` instance.
+            chrom = FldChromatogram(
+                name=os.path.basename(path),
+                data=data,
+                start_time=self.roi_start,
+                end_time=self.roi_end,
+                peak_width=self.peak_width,
+                target_peaks=target_peaks
+            )
+
+            # Perform baseline correction if still required.
+            if self.correct_baseline and not baseline_corrected:
+                chrom.correct_baseline()
+
+            # Get quantitation results per peak.
+            results = chrom.quantify_peaks()
+
+        return True

@@ -23,10 +23,13 @@ def parse_number(value: str) -> float:
 
 
 def parse_fld_txt_file(path: str) -> np.ndarray:
-    """Read in HPLC-FLD data from a `.txt` file.
+    """Read in HPLC-FLD data from a Thermo `.txt` file.
 
     Args:
         path: Path to text file containing data.
+
+    Returns:
+        Chromatogram data as a 2D NumPy array.
     """
     rows = []
     with open(path, encoding="utf-8-sig") as file:

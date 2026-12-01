@@ -1,3 +1,5 @@
+from html import escape
+
 import numpy as np
 import pandas as pd
 from PyQt6.QtWidgets import QFileDialog, QMessageBox
@@ -221,6 +223,22 @@ class FileHandlers:
         self.clear_fld_peaks_file()
         columns = ["peak", "time", "integration_window"]
         if df is None or not self._check_list_columns(df, "peaks", columns):
+            return
+
+        peak_names = df["peak"].map(str)
+        duplicates = peak_names[peak_names.duplicated(keep=False)]
+        if not duplicates.empty:
+            labels = duplicates.mask(df["peak"].isna(), "(blank)").unique()
+            UIHelpers.show_message_box(
+                self.parent,
+                title="Duplicate peak names",
+                text="Every peak name must be unique.",
+                informative_text=(
+                    "These peak names appear more than once. "
+                    + ", ".join(f"“{escape(name)}”" for name in labels)
+                ),
+                icon="Critical",
+            )
             return
 
         self.parent.fld_ui.path_peaks_list.addItem(file_path)

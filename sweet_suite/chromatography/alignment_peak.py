@@ -7,7 +7,7 @@ class AlignmentPeak:
     """Represents a specified alignment peak in LC-FLD data.
 
     Attributes:
-        peak (str): Peak name as a string.
+        name (str): Peak name as a string.
         time_required (float): The expected/required retention time in minutes.
         time_window (float): The time window in minutes around the expected 
             retention time in which to search for the peak.
@@ -17,7 +17,7 @@ class AlignmentPeak:
 
     def __init__(
         self,
-        peak: str,
+        name: str,
         time_required: float,
         time_window: float,
         sn_cutoff: float
@@ -25,7 +25,7 @@ class AlignmentPeak:
         """Initialize an alignment peak.
         
         Args:
-            peak: Peak name as a string.
+            name: Peak name as a string.
             time: The expected/required retention time in minutes.
             time_window: The time window in minutes around the expected 
                 retention time in which to search for the peak.
@@ -33,7 +33,7 @@ class AlignmentPeak:
                 to actually be used for alignment.
         """
         self.logger = logging.getLogger(self.__class__.__name__)
-        self.peak = peak
+        self.name = name
         self.time_required = time_required
         self.alignment_time_window = time_window
         self.alignment_sn_cutoff = sn_cutoff
@@ -72,7 +72,7 @@ class AlignmentPeak:
             self.time_required + self.alignment_time_window,
             side="right"
         )
-        # TODO: Proper error/warning message
+        # TODO: Proper error/warning message.
         if start_idx == end_idx:
             return (np.nan, np.nan)
 
@@ -88,7 +88,10 @@ class AlignmentPeak:
         ], dtype=int)
 
         if len(max_indices) == 0:
-            # TODO: Propper error/warning message
+            self.logger.warning(
+                f"No local maximum could be detected for alignment peak {self.name}. "
+                "The peak will not be used for alignment."
+            )
             return (np.nan, np.nan)
 
         # Pick the local maximum with the highest intensity.
@@ -98,7 +101,8 @@ class AlignmentPeak:
         time_observed = times[max_idx]
         if noise == 0 or not np.isfinite(noise):
             self.logger.warning(
-                f"Zero or non-finite noise value for peak {self.peak}."
+                f"Zero or non-finite noise value for peak {self.name}. "
+                "The peak will not be used for alignment."
             )
             sn = np.nan
         else:
