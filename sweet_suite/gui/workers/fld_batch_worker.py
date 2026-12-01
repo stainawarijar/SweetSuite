@@ -491,6 +491,20 @@ class FldBatchWorker(QObject):
             ) for _, row in self.peaks_list_df.iterrows()
         ], key=lambda peak: peak.time)
 
+        # Set path to temporary CSV file for accumulating results.
+        # (Faster than writing to dataframes one-by-one to Excel).
+        temp_csv_path = os.path.join(
+            self.raw_folder_path,
+            f"{self.start_time}_temp_results.csv"
+        )
+        # Delete existing CSV file if it exists.
+        if os.path.exists(temp_csv_path):
+            self.logger.info("Removing existing temporary results file")
+            os.remove(temp_csv_path)
+        # Ensure the temp CSV starts fresh.
+        with open(temp_csv_path, "w", newline="") as f:
+            pass
+
         # Loop over file paths.
         n = len(txt_file_paths)
         for idx, path in enumerate(txt_file_paths):
@@ -538,5 +552,9 @@ class FldBatchWorker(QObject):
 
             # Get quantitation results per peak.
             results = chrom.quantify_peaks()
+
+            # TODO: Transform results into dataframe and write to temp CSV.
+            
+        # TODO: CSV -> xlsx
 
         return True

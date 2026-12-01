@@ -1,6 +1,7 @@
 import logging
 
 import numpy as np
+from scipy.optimize import curve_fit
 
 
 class TargetPeak:
@@ -35,6 +36,155 @@ class TargetPeak:
         self.time = time
         self.integration_window = integration_window
 
+    @staticmethod
+    def gaussian(
+        x: np.ndarray,
+        amplitude: float,
+        mu: float,
+        sigma: float
+    ) -> np.ndarray:
+        """Evaluate a Gaussian function.
+        
+        Args:
+            x: Array containing values for which to evaluate the Gaussian.
+            amplitude: Amplitude value.
+            mu: Mean (expected value).
+            sigma: Standard deviation.
+            
+        Returns:
+            An array containing the Gaussian evaluated at the values in `x`.
+        """
+        return amplitude * np.exp(-0.5 * ((x - mu) / sigma)**2)
+
+    def gaussian_shape_similarity(
+        self,
+        data: np.ndarray
+    ) -> float:
+        """Calculate the Gaussian Shape Similarity (GSS).
+        
+        The GSS is calculated as the uncentered R^2 of a least-squares Gaussian 
+        fit to the peak with a freely optimized amplitude. This is equivalent
+        to the squared cosine similarity between the experimental and fitted
+        peak intensities.
+
+        The GSS measures the agreement between an chromatographic peak and its 
+        least-squares fitted Gaussian. Values range from 0 to 1, with higher 
+        values indicating better agreement.
+
+        Interpretation: a GSS value of 0.8 means that 80% of the squared peak
+        signal is explained by the Gaussian, while 20% is unexplained.
+
+        Args:
+            data: 2D NumPy array containing baseline-corrected chromatogram
+                data. Retention times in the first column, intensities in the
+                second column.
+        
+        Returns:
+            Gaussian Shape Similarity, or `np.nan` if the peak data are 
+            invalid or Gaussian fitting fails.
+        """
+        # Get data inside specified window.
+        times = data[:, 0]
+        intensities = data[:, 1]
+
+        low_idx = np.searchsorted(
+            times,
+            self.time - self.integration_window,
+            side="left"
+        )
+        high_idx = np.searchsorted(
+            times,
+            self.time + self.integration_window,
+            side="right"
+        )
+
+        # Center retention times around the expected retention time
+        # to improve numerical stability during fitting.
+        x = times[low_idx:high_idx] - self.time 
+        y = intensities[low_idx:high_idx]
+
+        # Validate peak data
+        if len(y) < 4:
+            self.logger.info(
+                f"GSS calculation failed for {self.name!r}: insufficient data points"
+            )
+            return np.nan
+
+        if not np.all(np.isfinite(y)):
+            self.logger.info(
+                f"GSS calculation failed for {self.name!r}: non-finite intensities"
+            )
+            return np.nan
+
+        amplitude = np.max(y)
+
+        if amplitude <= 0:
+            self.logger.info(
+                f"GSS calculation failed for {self.name!r}: no positive intensities"
+            )
+            return np.nan
+
+        # Scaling intensities should improve numerical stability.
+        y = y / amplitude
+
+        # Initial parameter estimates:
+        # - Amplitude 1 because y-values were normalized
+        # - Mean at x-value for which y has a maximum
+        # - Standard deviation of half the integration width, based on the
+        #   assumption that the full integration window encompasses about
+        #   four standard deviations of the Gaussian.
+        p0 = (
+            1.0,
+            x[np.argmax(y)],
+            self.integration_window / 2
+        )
+
+        # Parameter bounds.
+        bounds = (
+            (0, -self.integration_window, np.finfo(float).eps),
+            (np.inf, self.integration_window, np.inf)
+        )
+
+        # Fit Gaussian.
+        try:
+            params, _ = curve_fit(
+                f=self.gaussian,
+                xdata=x,
+                ydata=y,
+                p0=p0,
+                bounds=bounds
+            )
+        except (RuntimeError, ValueError) as exc:
+            self.logger.info(
+                f"GSS calculation failed for {self.name!r}: Gaussian fitting failed ({exc})"
+            )
+            return np.nan
+
+        y_fit = TargetPeak.gaussian(x, *params)
+
+        # Calculate residual and uncentered total sum of squares.
+        rss = np.sum((y - y_fit)**2)
+        tss = np.sum(y**2)
+
+        # Calculate Gaussian Shape Similarity as uncentered R^2.
+        gss = 1.0 - rss / tss
+
+        # Reject fits that perform worse than the zero-signal model,
+        # allowing for small floating-point errors.
+        if not np.isfinite(gss):
+            self.logger.info(
+                f"GSS calcilation failed for {self.name!r}: non-finite GSS value."
+            )
+            return np.nan
+
+        if gss < -1e-10:
+            self.logger.info(
+                f"GSS calculation failed for {self.name!r}: Gaussian fit worse than zero-signal model."
+            )
+            return np.nan
+
+        return float(np.clip(gss, 0.0, 1.0))
+
     def quantify(
         self,
         data: np.ndarray,
@@ -42,8 +192,7 @@ class TargetPeak:
         noise: float
     ) -> dict:
         """Determine the background-subtracted peak area, total background, 
-        retention time residual, signal-to-noise and Gaussian Peak Quality (GPQ) 
-        score.
+        retention time residual, signal-to-noise and Gaussian Shape Similarity.
         
         The retention time residual is calculated as the difference
         between the observed and expected retention time. The observed 
@@ -61,6 +210,8 @@ class TargetPeak:
         The background-subtracted peak area is calculated by subtracting
         the total background from the raw peak area.
 
+        The Gaussian Shape Similarity (GSS) is calculated by...
+
         Args:
             data: 2D NumPy array containing the chromatogram data.
             background: Background value of the chromatogram.
@@ -68,7 +219,7 @@ class TargetPeak:
         
         Returns:
             A dictionary containing background-subtracted peak area, total
-            background, signal-to-noise, retention time residual and GPQ score. 
+            background, signal-to-noise, retention time residual and GSS score. 
             If no local maximum could be found in the specified time range, all 
             values are `np.nan`.
         """
@@ -78,7 +229,7 @@ class TargetPeak:
             "total_background": np.nan,
             "sn": np.nan,
             "time_residual": np.nan,
-            "gpq": np.nan
+            "gss": np.nan
         }
 
         # Extract data within integration range.
@@ -135,7 +286,7 @@ class TargetPeak:
         # Determine the residual retention time.
         results["time_residual"] = times[max_idx] - self.time
 
-        # TODO: Determine GPQ
-        results["gpq"] = np.nan
+        # Determine GSS
+        results["gss"] = self.gaussian_shape_similarity(data)
 
         return results
