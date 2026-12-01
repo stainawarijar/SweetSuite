@@ -7,7 +7,7 @@
     <x>0</x>
     <y>0</y>
     <width>761</width>
-    <height>520</height>
+    <height>551</height>
    </rect>
   </property>
   <property name="windowTitle">
@@ -171,10 +171,10 @@ font-size: 10.5pt</string>
      <double>1000.000000000000000</double>
     </property>
     <property name="singleStep">
-     <double>0.100000000000000</double>
+     <double>0.010000000000000</double>
     </property>
     <property name="value">
-     <double>0.500000000000000</double>
+     <double>0.200000000000000</double>
     </property>
    </widget>
    <widget class="QLabel" name="label_integration_window">
@@ -433,7 +433,7 @@ font-size: 10.5pt</string>
      <x>510</x>
      <y>310</y>
      <width>241</width>
-     <height>201</height>
+     <height>231</height>
     </rect>
    </property>
    <property name="frameShape">
@@ -503,7 +503,7 @@ font-size: 10.5pt</string>
     <property name="geometry">
      <rect>
       <x>20</x>
-      <y>160</y>
+      <y>180</y>
       <width>201</width>
       <height>31</height>
      </rect>
@@ -522,7 +522,7 @@ font-weight: bold;</string>
     <property name="geometry">
      <rect>
       <x>7</x>
-      <y>110</y>
+      <y>120</y>
       <width>221</width>
       <height>18</height>
      </rect>
@@ -530,11 +530,11 @@ font-weight: bold;</string>
     <property name="font">
      <font>
       <family>DejaVu Sans</family>
-      <pointsize>9</pointsize>
+      <pointsize>10</pointsize>
      </font>
     </property>
     <property name="styleSheet">
-     <string notr="true">font-size: 9pt</string>
+     <string notr="true">font-size: 10pt</string>
     </property>
     <property name="text">
      <string>Quantify aligned files only</string>
@@ -572,7 +572,7 @@ font-size: 10.5pt</string>
     <property name="geometry">
      <rect>
       <x>7</x>
-      <y>135</y>
+      <y>150</y>
       <width>221</width>
       <height>18</height>
      </rect>
@@ -580,11 +580,11 @@ font-size: 10.5pt</string>
     <property name="font">
      <font>
       <family>DejaVu Sans</family>
-      <pointsize>9</pointsize>
+      <pointsize>10</pointsize>
      </font>
     </property>
     <property name="styleSheet">
-     <string notr="true">font-size: 9pt</string>
+     <string notr="true">font-size: 10pt</string>
     </property>
     <property name="text">
      <string>Apply baseline correction</string>
@@ -600,7 +600,7 @@ font-size: 10.5pt</string>
      <x>10</x>
      <y>310</y>
      <width>491</width>
-     <height>201</height>
+     <height>231</height>
     </rect>
    </property>
    <property name="frameShape">

@@ -1034,11 +1034,11 @@ font-weight: bold;</string>
     <property name="font">
      <font>
       <family>DejaVu Sans</family>
-      <pointsize>9</pointsize>
+      <pointsize>10</pointsize>
      </font>
     </property>
     <property name="styleSheet">
-     <string notr="true">font-size: 9pt</string>
+     <string notr="true">font-size: 10pt</string>
     </property>
     <property name="text">
      <string>Quantify aligned files only</string>

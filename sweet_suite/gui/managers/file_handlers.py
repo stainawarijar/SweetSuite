@@ -225,6 +225,15 @@ class FileHandlers:
         if df is None or not self._check_list_columns(df, "peaks", columns):
             return
 
+        if df["time"].isna().any():
+            UIHelpers.show_message_box(
+                self.parent,
+                title="Missing entries",
+                text="Column 'time' must be filled in for every peak.",
+                icon="Critical",
+            )
+            return
+
         peak_names = df["peak"].map(str)
         duplicates = peak_names[peak_names.duplicated(keep=False)]
         if not duplicates.empty:
@@ -234,7 +243,7 @@ class FileHandlers:
                 title="Duplicate peak names",
                 text="Every peak name must be unique.",
                 informative_text=(
-                    "These peak names appear more than once. "
+                    "These peak names appear more than once: "
                     + ", ".join(f"“{escape(name)}”" for name in labels)
                 ),
                 icon="Critical",
