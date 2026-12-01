@@ -84,6 +84,58 @@ class FldBatchWorker(QObject):
         self.logger.info("FldBatchWorker stop requested by user")
         self.stop_requested = True
 
+    def check_retention_time_window(
+        self,
+        chrom: FldChromatogram,
+        peak_name: str,
+        center: float,
+        half_width: float,
+        stage: str
+    ) -> bool:
+        """Report a batch failure if the window falls outside the sampled 
+        region of interest.
+
+        Args:
+            chrom: An `FldChromatogram` instance.
+            peak_name: Name of peak that is being checked.
+            center: Center of retention time range.
+            half_width: Retention time range window.
+            stage: Specifies during which stage (alignment or quantitation)
+                the check is performed.
+        """
+        times = chrom.data_roi[:, 0]
+        start = center - half_width
+        end = center + half_width
+
+        tolerance = 1e-12  # Minutes, to allow for floating-point roundoff.
+        if (
+            times.size
+            and np.isfinite(start)
+            and np.isfinite(end)
+            and times[0] - tolerance <= start <= end <= times[-1] + tolerance
+        ):
+            return True
+
+        if times.size:
+            available = f"The sampled chromatogram region of interest spans {times[0]:.12g} to {times[-1]:.12g} min."
+        else:
+            available = "The chromatogram region of interest contains no sampled retention times."
+
+        detail = (
+            f"Peak {peak_name!r} in {chrom.name!r} requests "
+            f"{start:.12g} to {end:.12g} min. {available}"
+        )
+
+        self.logger.error("LC-FLD %s stopped. %s", stage, detail)
+        self.error.emit(
+            "Invalid retention time window",
+            f"LC-FLD {stage} stopped.",
+            detail,
+            "Critical"
+        )
+        self.finished.emit(False)
+        return False
+
     def run(self) -> None:
         """Main execution method for batch processing."""
         self.logger.info("FldBatchWorker run started")
@@ -143,7 +195,7 @@ class FldBatchWorker(QObject):
                 aligned_finished = self.align_txt_files(txt_file_paths)
 
                 if not aligned_finished:
-                    return  # Batch process was aborted
+                    return
 
             except Exception as exc:
                 self.logger.exception(
@@ -203,8 +255,7 @@ class FldBatchWorker(QObject):
 
                 quantitation_results = self.quantify_txt_files(txt_file_paths)
 
-                # Check if batch processing was aborted during quantitation.
-                if quantitation_results is None:
+                if not quantitation_results:
                     return
 
             except Exception as exc:
@@ -303,8 +354,7 @@ class FldBatchWorker(QObject):
                 text files.
         
         Returns:
-            `True` if the alignment batch process finished, `False` if it was
-            aborted.
+            `True` if the alignment pass finished, `False` if it stopped early.
         """
         # Create a list with alignment peaks.
         alignment_peaks = sorted([
@@ -347,6 +397,16 @@ class FldBatchWorker(QObject):
                     peak_width=self.peak_width,
                     alignment_peaks=alignment_peaks
                 )
+
+                for peak in alignment_peaks:
+                    if not self.check_retention_time_window(
+                        chrom=chrom, 
+                        name=peak.name, 
+                        center=peak.time_required,
+                        hald_width=peak.alignment_time_window, 
+                        stage="alignment"
+                    ):
+                        return False
 
                 # Perform baseline correction if applicable.
                 if self.correct_baseline:
@@ -418,8 +478,7 @@ class FldBatchWorker(QObject):
                 files.
 
         Returns:
-            `True` if the quantitation batch process finished, `False` if it 
-            was aborted.
+            `True` if the quantitation pass finished, `False` if it stopped early.
         """
         target_peaks = sorted([
             TargetPeak(
@@ -444,7 +503,9 @@ class FldBatchWorker(QObject):
             # Read in chromatogram data depending on filename, and determine
             # whether the data was baseline-corrected.
             if os.path.basename(path).startswith("aligned"):
-                data = np.loadtxt(path)
+                data = np.loadtxt(path, ndmin=2)
+                if data.size == 0:
+                    data = np.empty((0, 2))
                 with open(path, "r") as f:
                     baseline_corrected = f.readline().split(":")[1].strip() == "True"
             else:
@@ -460,6 +521,16 @@ class FldBatchWorker(QObject):
                 peak_width=self.peak_width,
                 target_peaks=target_peaks
             )
+
+            for peak in target_peaks:
+                if not self.check_retention_time_window(
+                    chrom=chrom, 
+                    peak_name=peak.name, 
+                    center=peak.time,
+                    half_width=peak.integration_window, 
+                    stage="quantitation"
+                ):
+                    return False
 
             # Perform baseline correction if still required.
             if self.correct_baseline and not baseline_corrected:

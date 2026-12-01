@@ -49,4 +49,4 @@ def parse_fld_txt_file(path: str) -> np.ndarray:
                     parse_number(columns[2]),
                 ))
 
-    return np.asarray(rows, dtype=float)
+    return np.asarray(rows, dtype=float).reshape(-1, 2)
