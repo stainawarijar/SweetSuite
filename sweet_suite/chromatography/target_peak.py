@@ -50,7 +50,7 @@ class TargetPeak:
             amplitude: Amplitude value.
             mu: Mean (expected value).
             sigma: Standard deviation.
-            
+
         Returns:
             An array containing the Gaussian evaluated at the values in `x`.
         """
@@ -58,7 +58,8 @@ class TargetPeak:
 
     def gaussian_shape_similarity(
         self,
-        data: np.ndarray
+        data: np.ndarray,
+        background: float
     ) -> float:
         """Calculate the Gaussian Shape Similarity (GSS).
         
@@ -78,6 +79,7 @@ class TargetPeak:
             data: 2D NumPy array containing baseline-corrected chromatogram
                 data. Retention times in the first column, intensities in the
                 second column.
+            background: Background value of the chromatogram.
         
         Returns:
             Gaussian Shape Similarity, or `np.nan` if the peak data are 
@@ -110,6 +112,15 @@ class TargetPeak:
             )
             return np.nan
 
+        if not np.isfinite(background):
+            self.logger.info(
+                f"GSS calculation failed for {self.name!r}: non-finite background"
+            )
+            return np.nan
+
+        # Use background-subtracted intensities.
+        y = y - background
+
         if not np.all(np.isfinite(y)):
             self.logger.info(
                 f"GSS calculation failed for {self.name!r}: non-finite intensities"
@@ -141,7 +152,12 @@ class TargetPeak:
 
         # Parameter bounds.
         bounds = (
+            # Lower bounds for amplitude, mu and sigma.
+            # `np.finfo(float).eps` is the smallest positive floating point
+            # number that can be represented. Don't use zero because that
+            # could lead to division by zero.
             (0, -self.integration_window, np.finfo(float).eps),
+            # Upper bounds for amplitude, mu and sigma
             (np.inf, self.integration_window, np.inf)
         )
 
@@ -169,21 +185,25 @@ class TargetPeak:
         # Calculate Gaussian Shape Similarity as uncentered R^2.
         gss = 1.0 - rss / tss
 
-        # Reject fits that perform worse than the zero-signal model,
-        # allowing for small floating-point errors.
         if not np.isfinite(gss):
             self.logger.info(
-                f"GSS calcilation failed for {self.name!r}: non-finite GSS value."
+                f"GSS calculation failed for {self.name!r}: non-finite GSS value."
             )
             return np.nan
 
+        # A negative GSS indicates that the fitted Gaussian describes the data
+        # worse than a horizontal line at zero intensity.
+        # GSS below `-1e-10` are rejected to still allow for small floating-
+        # point errors of GSS values that are actually zero.
         if gss < -1e-10:
             self.logger.info(
                 f"GSS calculation failed for {self.name!r}: Gaussian fit worse than zero-signal model."
             )
             return np.nan
 
-        return float(np.clip(gss, 0.0, 1.0))
+        # The lower bound ensures that very small negative values (as a result
+        # of floating-point errors) are returned as zero.
+        return float(max(gss, 0.0))
 
     def quantify(
         self,
@@ -287,6 +307,6 @@ class TargetPeak:
         results["time_residual"] = times[max_idx] - self.time
 
         # Determine GSS
-        results["gss"] = self.gaussian_shape_similarity(data)
+        results["gss"] = self.gaussian_shape_similarity(data, background)
 
         return results
