@@ -12,6 +12,47 @@ EXCEL_DATA_ROWS_PER_SHEET = EXCEL_MAX_ROWS - 1  # Reserve one row for headers.
 EXCEL_MAX_SHEET_NAME_LENGTH = 31
 
 
+def find_max_indices(
+    values: np.ndarray | list[float | int]
+) -> list[int]:
+    """Find local maxima in a one-dimensional sequence of numbers.
+
+    A peak is a single value or a run of equal values with a strictly lower
+    value on both sides. A flat peak contributes the index of its first sample.
+    For example, `[0, 1, 4, 4, 1, 0]` returns `[2]`.
+
+    Args:
+        values: A one-dimensional NumPy array or list of numbers.
+
+    Returns:
+        Zero-based indices in input order. Returns an empty list if no peak
+        has a lower neighbor on both sides.
+    """
+    max_indices = []
+    i = 1
+
+    while i < len(values) - 1:
+        if values[i] > values[i - 1]:
+            plateau_end = i
+            while (
+                plateau_end + 1 < len(values)
+                and values[plateau_end + 1] == values[i]
+            ):
+                plateau_end += 1
+
+            if (
+                plateau_end + 1 < len(values)
+                and values[plateau_end + 1] < values[i]
+            ):
+                max_indices.append(i)
+
+            i = plateau_end + 1
+        else:
+            i += 1
+
+    return max_indices
+
+
 def format_execution_time(
     start_time: float,
     end_time: float

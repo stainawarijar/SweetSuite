@@ -3,6 +3,8 @@ import logging
 import numpy as np
 from scipy.optimize import curve_fit
 
+from ..utils.utils import find_max_indices
+
 
 class TargetPeak:
     """Represents a peak to quantify in an LC-FLD chromatogram.
@@ -217,7 +219,8 @@ class TargetPeak:
         The retention time residual is calculated as the difference
         between the observed and expected retention time. The observed 
         retention time is the time at which the highest local maximum within 
-        the integration window is detected.
+        the integration window is detected. For a flat apex, use the time of
+        the first sample on the plateau.
 
         The S/N is calculated using the intensity of the peak at the apex, 
         wich is taken to be the highest local maximum in the specified 
@@ -271,14 +274,8 @@ class TargetPeak:
         times = data_window[:, 0]
         intensities = data_window[:, 1]
 
-        # Find indices for local maxima.
-        max_indices = np.array([
-            i for i in range(1, len(intensities) - 1)
-            if intensities[i] > intensities[i - 1] and
-            intensities[i] > intensities[i + 1]
-        ], dtype=int)
-
-        if len(max_indices) == 0:
+        max_indices = find_max_indices(intensities)
+        if not max_indices:
             self.logger.warning(
                 f"No local maximum could be determined for peak {self.name}. "
                 "Returning NaN for area, S/N and GPQ."
@@ -288,6 +285,19 @@ class TargetPeak:
         # Calculate background-subtracted peak areas.
         area = np.trapezoid(y=intensities, x=times)
         total_background = background * (times[-1] - times[0])
+
+        if not np.isfinite(area):
+            self.logger.warning(
+                f"Area calculation for {self.name} returned a non-finite value. "
+                "Returning NaN for area, S/N and GPQ."
+            )
+            return results
+        if not np.isfinite(total_background):
+            self.logger.warning(
+                f"Non-finite background value for peak{self.name}. "
+                "Returning NaN for area, S/N and GPQ."
+            )
+            return results
 
         results["area_background_subtracted"] = max(0.0, area-total_background)
         results["total_background"] = total_background

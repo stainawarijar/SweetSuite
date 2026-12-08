@@ -6,6 +6,7 @@ import numpy as np
 from scipy.interpolate import InterpolatedUnivariateSpline
 
 from ..resources.constants import ISOTOPES
+from ..utils.utils import find_max_indices
 
 
 class IsotopicPeak:
@@ -76,9 +77,8 @@ class IsotopicPeak:
         """Return the intensity of the highest local maximum within the
         m/z range `[mz_exact ± quantitation_mz_window]`.
 
-        A local maximum is defined as a point whose intensity is strictly 
-        greater than both its immediate neighbours. Among all local maxima, 
-        the one with the highest intensity is selected. 
+        A local maximum can be a single sample or a flat apex, with strictly
+        lower intensities on both sides.
         If no local maximum is found (for example, when the window contains
         only a monotonic slope), `0.0` is returned.
         Returns `np.nan` if `self.data` is empty.
@@ -93,15 +93,8 @@ class IsotopicPeak:
 
         intensities = self.data[:, 1]
 
-        # Find indices for local maxima.
-        max_indices = np.array([
-            i for i in range(1, len(intensities) - 1)
-            if intensities[i] > intensities[i - 1] and
-            intensities[i] > intensities[i + 1]
-        ], dtype=int)
-
-        # Return 0 if there is no local maximum
-        if len(max_indices) == 0:
+        max_indices = find_max_indices(intensities)
+        if not max_indices:
             return 0.0
 
         # Pick the local maximum with the highest intensity.
@@ -207,9 +200,9 @@ class IsotopicPeak:
         `[mz_exact ± mz_window]`. Among all local maxima of the spline,
         the one with the highest intensity is returned. If spline fitting
         fails or there are insufficient data points, the same selection
-        logic is applied to the raw data points. If no local maximum is
-        found in either case, the data point with the highest intensity
-        within the specified m/z range is returned as a fallback.
+        logic is applied to the raw data points. For a flat apex, use the
+        first sample on the plateau. If neither search finds a local maximum,
+        return the highest-intensity point within the specified m/z range.
 
         Args:
             mz_window: m/z window (Th) to use around the exact
@@ -255,14 +248,8 @@ class IsotopicPeak:
                 )
                 predicted = spline(mz_array)
 
-                # Find local maxima in the predicted array.
-                max_indices = np.array([
-                    i for i in range(1, len(predicted) - 1)
-                    if predicted[i] > predicted[i - 1] and
-                    predicted[i] > predicted[i + 1]
-                ], dtype=int)
-
-                if len(max_indices) > 0:
+                max_indices = find_max_indices(predicted)
+                if max_indices:
                     # Pick the local maximum with the highest intensity.
                     max_idx = max_indices[np.argmax(predicted[max_indices])]
                     return (mz_array[max_idx], float(predicted[max_idx]))
@@ -286,13 +273,8 @@ class IsotopicPeak:
             )
         
         # Use non-fitted local maximum (either insufficient points or spline failed).
-        max_indices = np.array([
-            i for i in range(1, len(intensities) - 1)
-            if intensities[i] > intensities[i - 1] and
-            intensities[i] > intensities[i + 1]
-        ], dtype=int)
-
-        if len(max_indices) > 0:
+        max_indices = find_max_indices(intensities)
+        if max_indices:
             # Pick the local maximum with the highest intensity.
             max_idx = max_indices[np.argmax(intensities[max_indices])]
             return (mzs[max_idx], float(intensities[max_idx]))
