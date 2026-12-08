@@ -1,6 +1,7 @@
 import logging
 
 import numpy as np
+from ..utils.utils import find_max_indices
 
 
 class AlignmentPeak:
@@ -81,11 +82,7 @@ class AlignmentPeak:
         intensities = data_window[:, 1]
 
         # Find indices for local maxima.
-        max_indices = np.array([
-            i for i in range(1, len(intensities) - 1)
-            if intensities[i] > intensities[i - 1] and
-            intensities[i] > intensities[i + 1]
-        ], dtype=int)
+        max_indices = find_max_indices(intensities)
 
         if len(max_indices) == 0:
             self.logger.warning(
