@@ -189,11 +189,13 @@ class FileHandlers:
         if df is None or not self._check_list_columns(df, "alignment", columns):
             return
 
-        if df[["peak", "time"]].isna().any(axis=None):
+        missing_rows = np.flatnonzero(df[["peak", "time"]].isna().any(axis=1)) + 2
+        if missing_rows.size:
             UIHelpers.show_message_box(
                 self.parent,
                 title="Missing entries",
                 text="Columns 'peak' and 'time' must be filled in every row.",
+                informative_text="Workbook rows " + ", ".join(map(str, missing_rows)),
                 icon="Critical",
             )
             return
@@ -211,6 +213,9 @@ class FileHandlers:
             )
             return
 
+        if not self._check_fld_numeric_values(df, columns[1:]):
+            return
+
         self.parent.fld_ui.path_alignment_list.addItem(file_path)
         self.parent.fld_alignment_list_df = df
 
@@ -225,13 +230,18 @@ class FileHandlers:
         if df is None or not self._check_list_columns(df, "peaks", columns):
             return
 
-        if df["time"].isna().any():
+        missing_rows = np.flatnonzero(df["time"].isna()) + 2
+        if missing_rows.size:
             UIHelpers.show_message_box(
                 self.parent,
                 title="Missing entries",
                 text="Column 'time' must be filled in for every peak.",
+                informative_text="Workbook rows " + ", ".join(map(str, missing_rows)),
                 icon="Critical",
             )
+            return
+
+        if not self._check_fld_numeric_values(df, columns[1:]):
             return
 
         peak_names = df["peak"].map(str)
@@ -253,6 +263,41 @@ class FileHandlers:
         self.parent.fld_ui.path_peaks_list.addItem(file_path)
         self.parent.fld_peaks_list_df = df
 
+    def _check_fld_numeric_values(self, df: pd.DataFrame, columns: list[str]) -> bool:
+        """Validate filled numeric cells and report their Excel row numbers."""
+        descriptions = {
+            "time": "a finite number",
+            "time_window": "a finite number greater than zero",
+            "integration_window": "a finite number greater than zero",
+            "sn_cutoff": "a finite number greater than or equal to zero",
+        }
+        issues = []
+        for column in columns:
+            for row, value in enumerate(df[column], start=2):
+                if pd.isna(value):
+                    continue
+                try:
+                    number = float(value)
+                except (TypeError, ValueError, OverflowError):
+                    number = np.nan
+                if (
+                    isinstance(value, (bool, np.bool_))
+                    or not np.isfinite(number)
+                    or (column.endswith("_window") and number <= 0)
+                    or (column == "sn_cutoff" and number < 0)
+                ):
+                    issues.append(f"Row {row}, '{column}' must be {descriptions[column]}.")
+
+        if issues:
+            UIHelpers.show_message_box(
+                self.parent,
+                title="Invalid numeric values",
+                text="Correct the listed workbook entries before processing.",
+                informative_text="<br>".join(issues),
+                icon="Critical",
+            )
+        return not issues
+
     def clear_fld_alignment_file(self) -> None:
         """Clear both the displayed path and the loaded LC-FLD alignment list."""
         self.parent.fld_ui.path_alignment_list.clear()
@@ -271,12 +316,14 @@ class FileHandlers:
         if not file_path:
             return "", None
 
-        return file_path, self._read_excel_list(file_path, list_name)
+        return file_path, self._read_excel_list(file_path, list_name, keep_default_na=False)
 
-    def _read_excel_list(self, file_path: str, list_name: str) -> pd.DataFrame | None:
+    def _read_excel_list(
+        self, file_path: str, list_name: str, *, keep_default_na: bool = True
+    ) -> pd.DataFrame | None:
         """Read the workbook and report read errors before validating its columns."""
         try:
-            return utils.read_excel(file_path)
+            return utils.read_excel(file_path, keep_default_na=keep_default_na)
         except Exception as exc:
             UIHelpers.show_message_box(
                 self.parent,
