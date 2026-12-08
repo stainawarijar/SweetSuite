@@ -414,7 +414,6 @@ class FldBatchWorker(QObject):
                             header=f"Baseline-corrected: {self.correct_baseline}\n\ntime (min)\tintensity",
                             delimiter="\t", fmt="%.8f"
                         )
-                        pdf.savefig(fig)
                         self.logger.info(
                             f"Alignment fit successful for {os.path.basename(path)}"
                         )
@@ -426,6 +425,12 @@ class FldBatchWorker(QObject):
                         self.logger.info(
                             f"Alignment fit failed for {os.path.basename(path)}"
                         )
+                        if fig is not None:
+                            fig.axes[0].set_title(
+                                f"{chrom.name}\nAlignment rejected: invalid corrected retention times",
+                                color="red"
+                            )
+                            fig.tight_layout()
                 else:
                     np.savetxt(
                         Path(path).with_name(f"unaligned-{Path(path).name}"),
