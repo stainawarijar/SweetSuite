@@ -401,9 +401,9 @@ class FldBatchWorker(QObject):
                 for peak in alignment_peaks:
                     if not self.check_retention_time_window(
                         chrom=chrom, 
-                        name=peak.name, 
+                        peak_name=peak.name, 
                         center=peak.time_required,
-                        hald_width=peak.alignment_time_window, 
+                        half_width=peak.alignment_time_window, 
                         stage="alignment"
                     ):
                         return False
