@@ -110,9 +110,6 @@ class Chromatogram:
                     break
                 avg = np.average(region)
                 sd = np.std(region, ddof=1)
-            # Remove last added data point, unless all were used.
-            if size < n:
-                region = region[:-1]
         
         # Scenario 2: First data point outside current region is above the
         # (average + 3*SD) boundary. Shrink the region until this is not the
