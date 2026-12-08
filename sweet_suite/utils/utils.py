@@ -83,7 +83,7 @@ def resource_path(relative_path: str) -> str:
     return os.path.join(os.path.abspath("."), relative_path)
 
 
-def read_excel(file_path: str) -> pd.DataFrame:
+def read_excel(file_path: str, *, keep_default_na: bool = True) -> pd.DataFrame:
     """Read an Excel table, trimming text in headers and data cells."""
     cells = pd.read_excel(file_path, header=None, dtype=object, keep_default_na=False)
     if cells.empty:
@@ -94,7 +94,10 @@ def read_excel(file_path: str) -> pd.DataFrame:
     rows = cells.map(
         lambda value: value.strip() if isinstance(value, str) else value
     ).to_numpy().tolist()
-    with TextParser(rows, header=0, skip_blank_lines=False) as parser:
+    with TextParser(
+        rows, header=0, skip_blank_lines=False,
+        keep_default_na=keep_default_na, na_values=[""]
+    ) as parser:
         data = parser.read()
 
     if "required" in rows[0]:
