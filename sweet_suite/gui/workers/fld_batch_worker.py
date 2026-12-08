@@ -219,7 +219,7 @@ class FldBatchWorker(QObject):
             return
 
         # Quantitation + QC criteria (residual RT, S/N and GPQ).
-        if self.peaks_list_df is None:
+        if self.peaks_list_df is None or self.peaks_list_df.empty:
             quantitation_results = None
         else:
             try:
@@ -318,28 +318,13 @@ class FldBatchWorker(QObject):
                 an 'aligned' prefix are returned.
         """
         txt_file_paths = []
-
-        if subset == "all":
-            for file in os.listdir(self.raw_folder_path):
-                if file.endswith(".txt"):
-                    if file.startswith("unaligned"):
-                        continue
-                    full_path = os.path.join(self.raw_folder_path, file)
-                    txt_file_paths.append(full_path)
-
-        elif subset == "raw":
-            for file in os.listdir(self.raw_folder_path):
-                if file.endswith(".txt") and not file.startswith("aligned"):
-                    if file.startswith("unaligned"):
-                        continue
-                    full_path = os.path.join(self.raw_folder_path, file)
-                    txt_file_paths.append(full_path)
-
-        elif subset == "aligned":
-            for file in os.listdir(self.raw_folder_path):
-                if file.endswith(".txt") and file.startswith("aligned"):
-                    full_path = os.path.join(self.raw_folder_path, file)
-                    txt_file_paths.append(full_path)
+        for file in os.listdir(self.raw_folder_path):
+            name = file.casefold()
+            if not name.endswith(".txt") or name.startswith("unaligned"):
+                continue
+            file_subset = "aligned" if name.startswith("aligned") else "raw"
+            if subset in ("all", file_subset):
+                txt_file_paths.append(os.path.join(self.raw_folder_path, file))
 
         return txt_file_paths
 
@@ -516,7 +501,7 @@ class FldBatchWorker(QObject):
 
             # Read in chromatogram data depending on filename, and determine
             # whether the data was baseline-corrected.
-            if os.path.basename(path).startswith("aligned"):
+            if os.path.basename(path).casefold().startswith("aligned"):
                 data = np.loadtxt(path, ndmin=2)
                 if data.size == 0:
                     data = np.empty((0, 2))
