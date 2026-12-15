@@ -71,7 +71,7 @@ class MsPage(QWidget):
         self.ui.pushButton_delete_analytes.setToolTip("Clear list")
 
         self.ui.sum_spectrum_resolution.setToolTip(
-            "Number of data points per m/z unit (Th) in an LC-MS spectrum."
+            "Number of data points per m/z unit (Th) in a sum spectrum created from LC-MS data."
         )
         self.ui.background_mass_window.setToolTip(
             "Determines the m/z window used around each analyte to determine "

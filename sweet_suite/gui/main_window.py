@@ -93,9 +93,6 @@ class MainWindow(QMainWindow):
         )
         # setFixedSize already prevents resizing. The Windows dialog-border
         # hint interferes with per-monitor DPI changes.
-        self.setWindowIcon(QIcon(utils.resource_path(os.path.join(
-            "sweet_suite", "resources", "images", "logo_head.png"
-        ))))
         # Call UI setup methods.
         self.initialize_data_containers()
         self.setup_ui()
@@ -381,7 +378,7 @@ class MainWindow(QMainWindow):
             self.ms_ui.sum_spectrum_resolution.setEnabled(True)
             self.ms_ui.sum_spectrum_resolution.setStyleSheet("")
             self.ms_ui.sum_spectrum_resolution.setToolTip(
-                "Number of data points per m/z unit in an LC-MS spectrum."
+                "Number of data points per m/z unit (Th) in a sum spectrum created from LC-MS data."
             )
             self.ms_ui.label_resolution.setEnabled(True)
             self.ms_ui.label_resolution.setStyleSheet("")

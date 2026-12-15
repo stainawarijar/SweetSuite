@@ -6,12 +6,12 @@ import logging
 import os
 import sys
 
-from PyQt6.QtGui import QPalette, QColor, QIcon
+from PyQt6.QtGui import QPalette, QColor
 from PyQt6.QtWidgets import QApplication, QStyleFactory
-from PyQt6.QtCore import Qt, qInstallMessageHandler
+from PyQt6.QtCore import Qt, QTimer, qInstallMessageHandler
 
 from sweet_suite.gui.main_window import MainWindow
-from sweet_suite.utils import utils
+from sweet_suite.gui.managers.update_check_manager import UpdateCheckManager
 
 
 def suppress_qt_warnings(_mode, _context, message):
@@ -102,14 +102,14 @@ def main():
     configure_webengine_logging()
     QApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
     app = QApplication(sys.argv)
-    app.setWindowIcon(QIcon(utils.resource_path(os.path.join(
-        "sweet_suite", "resources", "images", "logo_head.png"
-    ))))
     # Apply Fusion + light palette.
     apply_light_palette(app)
     # Create and show the main window.
     main_window = MainWindow()
     main_window.show()
+    update_checker = UpdateCheckManager(main_window)
+    app.aboutToQuit.connect(update_checker.stop)
+    QTimer.singleShot(0, update_checker.start)
     # Start application's event loop, exit when loop ends.
     sys.exit(app.exec())
 
