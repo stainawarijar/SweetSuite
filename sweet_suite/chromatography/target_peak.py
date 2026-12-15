@@ -278,7 +278,7 @@ class TargetPeak:
         if not max_indices:
             self.logger.warning(
                 f"No local maximum could be determined for peak {self.name}. "
-                "Returning NaN for area, S/N and GPQ."
+                "Returning NaN for area, S/N and GSS."
             )
             return results
 
@@ -289,13 +289,13 @@ class TargetPeak:
         if not np.isfinite(area):
             self.logger.warning(
                 f"Area calculation for {self.name} returned a non-finite value. "
-                "Returning NaN for area, S/N and GPQ."
+                "Returning NaN for area, S/N and GSS."
             )
             return results
         if not np.isfinite(total_background):
             self.logger.warning(
                 f"Non-finite background value for peak{self.name}. "
-                "Returning NaN for area, S/N and GPQ."
+                "Returning NaN for area, S/N and GSS."
             )
             return results
 

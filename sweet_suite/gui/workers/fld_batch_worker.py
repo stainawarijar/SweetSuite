@@ -17,6 +17,7 @@ from ...chromatography.fld_chromatogram import FldChromatogram
 from ...chromatography.helpers import parse_fld_txt_file
 from ...chromatography.target_peak import TargetPeak
 from ...reporting import fld_tables
+from ...utils import utils
 
 
 class FldBatchWorker(QObject):
@@ -218,7 +219,7 @@ class FldBatchWorker(QObject):
             self.aborted.emit()
             return
 
-        # Quantitation + QC criteria (residual RT, S/N and GPQ).
+        # Quantitation + QC criteria (residual RT, S/N and GSS).
         if self.peaks_list_df is None or self.peaks_list_df.empty:
             quantitation_results = None
         else:
@@ -255,7 +256,8 @@ class FldBatchWorker(QObject):
 
                 quantitation_results = self.quantify_txt_files(txt_file_paths)
 
-                if not quantitation_results:
+                # Check if batch processing was aborted during quantitation.
+                if quantitation_results is None:
                     return
 
             except Exception as exc:
@@ -271,35 +273,29 @@ class FldBatchWorker(QObject):
                 self.finished.emit(False)
                 return
 
-        # NOTE Temporary finished emit
-        # TODO Remove when quantitation is implemented
-        self.logger.info("FldBatchWorker alignment finished")
-        self.finished.emit(True)
-
-        # TODO: Export results
-        # try:
-        #     self.export_results(
-        #         aligned=(
-        #             aligned_finished if aligned_finished is not None
-        #             else False
-        #         ),
-        #         quantitation_results=quantitation_results
-        #     )
-        #     self.logger.info("FldBatchWorker finished successfully")
-        #     self.finished.emit(True)
-        # except Exception as exc:
-        #     self.logger.exception(
-        #         "Unexpected error while exporting results: "
-        #         f"{str(exc)}"
-        #     )
-        #     self.error.emit(
-        #         "Processing error",
-        #         "Unexpected error while exporting results:",
-        #         str(exc),
-        #         "Critical"
-        #     )
-        #     self.finished.emit(False)
-        #     return
+            try:
+                self.export_results(
+                    aligned=(
+                        aligned_finished if aligned_finished is not None
+                        else False
+                    ),
+                    quantitation_results=quantitation_results
+                )
+                self.logger.info("FldBatchWorker finished")
+                self.finished.emit(True)
+            except Exception as exc:
+                self.logger.exception(
+                    "Unexpected error while exporting results: "
+                    f"{str(exc)}"
+                )
+                self.error.emit(
+                    "Processing error",
+                    "Unexpected error while exporting results:",
+                    str(exc),
+                    "Critical"
+                )
+                self.finished.emit(False)
+                return
 
     def get_txt_file_paths(
         self,
@@ -454,7 +450,7 @@ class FldBatchWorker(QObject):
     def quantify_txt_files(
         self,
         txt_file_paths: list[str]
-    ) -> bool:
+    ) -> pd.DataFrame | None:
         """Quantify chromatographic peak areas and determine QC parameters.
 
         A filename without an 'aligned' prefix is assumed to be a raw Thermo
@@ -468,7 +464,8 @@ class FldBatchWorker(QObject):
                 files.
 
         Returns:
-            `True` if the quantitation pass finished, `False` if it stopped early.
+            Dataframe with quantitation results, or `None` if processing 
+            stopped early or produced no results.
         """
         target_peaks = sorted([
             TargetPeak(
@@ -482,7 +479,6 @@ class FldBatchWorker(QObject):
         ], key=lambda peak: peak.time)
 
         # Set path to temporary CSV file for accumulating results.
-        # (Faster than writing to dataframes one-by-one to Excel).
         temp_csv_path = os.path.join(
             self.raw_folder_path,
             f"{self.start_time}_temp_results.csv"
@@ -491,60 +487,138 @@ class FldBatchWorker(QObject):
         if os.path.exists(temp_csv_path):
             self.logger.info("Removing existing temporary results file")
             os.remove(temp_csv_path)
-        # Ensure the temp CSV starts fresh.
-        with open(temp_csv_path, "w", newline="") as f:
-            pass
 
-        # Loop over file paths.
+        # Loop over file paths and keep track of processed files.
         n = len(txt_file_paths)
-        for idx, path in enumerate(txt_file_paths):
-            # Check if stop was requested.
-            if self.stop_requested:
-                self.logger.info("FldBatchWorker stop requested during quantitation")
-                self.aborted.emit()
-                return False
+        header = True
+        try:
+            for idx, path in enumerate(txt_file_paths):
+                # Check if stop was requested.
+                if self.stop_requested:
+                    self.logger.info("FldBatchWorker stop requested during quantitation")
+                    self.aborted.emit()
+                    return
 
-            # Read in chromatogram data depending on filename, and determine
-            # whether the data was baseline-corrected.
-            if os.path.basename(path).casefold().startswith("aligned"):
-                data = np.loadtxt(path, ndmin=2)
-                if data.size == 0:
-                    data = np.empty((0, 2))
-                with open(path, "r") as f:
-                    baseline_corrected = f.readline().split(":")[1].strip() == "True"
-            else:
-                data = parse_fld_txt_file(path)
-                baseline_corrected = False
-        
-            # Create an `FldChromatogram` instance.
-            chrom = FldChromatogram(
-                name=os.path.basename(path),
-                data=data,
-                start_time=self.roi_start,
-                end_time=self.roi_end,
-                peak_width=self.peak_width,
-                target_peaks=target_peaks
+                # Read in chromatogram data depending on filename, and determine
+                # whether the data was baseline-corrected.
+                if os.path.basename(path).casefold().startswith("aligned"):
+                    data = np.loadtxt(path, ndmin=2)
+                    if data.size == 0:
+                        data = np.empty((0, 2))
+                    with open(path, "r") as f:
+                        baseline_corrected = f.readline().split(":")[1].strip() == "True"
+                else:
+                    data = parse_fld_txt_file(path)
+                    baseline_corrected = False
+
+                # Create an `FldChromatogram` instance.
+                chrom = FldChromatogram(
+                    name=os.path.basename(path),
+                    data=data,
+                    start_time=self.roi_start,
+                    end_time=self.roi_end,
+                    peak_width=self.peak_width,
+                    target_peaks=target_peaks
+                )
+
+                for peak in target_peaks:
+                    if not self.check_retention_time_window(
+                        chrom=chrom,
+                        peak_name=peak.name,
+                        center=peak.time,
+                        half_width=peak.integration_window,
+                        stage="quantitation"
+                    ):
+                        return
+
+                # Perform baseline correction if still required.
+                if self.correct_baseline and not baseline_corrected:
+                    chrom.correct_baseline()
+
+                # Get quantitation results per peak and append them to the CSV.
+                results = chrom.quantify_peaks()
+                output = fld_tables.build_quantitation_table(
+                    results=results,
+                    sample_name=chrom.name
+                )
+                if not output.empty:
+                    output.to_csv(
+                        temp_csv_path, mode="a", index=False, header=header
+                    )
+                    header = False
+
+                percentage = round((idx + 1) / n * 100)
+                self.quantitation_progress.emit(percentage)
+
+            if header:
+                self.logger.warning("Quantitation produced no results.")
+                return
+
+            # Keep sample and peak names as text while reading missing metrics.
+            quantitation_results = pd.read_csv(
+                temp_csv_path,
+                dtype={"sample_name": str, "peak": str},
+                keep_default_na=False,
+                na_values={column: [""] for column in output.columns[2:]}
             )
 
-            for peak in target_peaks:
-                if not self.check_retention_time_window(
-                    chrom=chrom, 
-                    peak_name=peak.name, 
-                    center=peak.time,
-                    half_width=peak.integration_window, 
-                    stage="quantitation"
-                ):
-                    return False
+        finally:
+            if os.path.exists(temp_csv_path):
+                os.remove(temp_csv_path)
 
-            # Perform baseline correction if still required.
-            if self.correct_baseline and not baseline_corrected:
-                chrom.correct_baseline()
+        return quantitation_results
 
-            # Get quantitation results per peak.
-            results = chrom.quantify_peaks()
+    def export_results(
+        self,
+        aligned: bool,
+        quantitation_results: pd.DataFrame | None
+    ):
+        """Export the quantitation results to an Excel file, including the 
+        used settings.
 
-            # TODO: Transform results into dataframe and write to temp CSV.
-            
-        # TODO: CSV -> xlsx
+        Args:
+            aligned: Indicated whether alignment was performed during the run.
+            quantitation_results: Dataframe with quantitation results.
+        """
+        global_settings_dict = {
+            "SweetSuite version": __version__,
+            "Batch process start time": self.start_time,
+            "Peak integration window": self.integration_window,
+            "Start region of interest": self.roi_start,
+            "End region of interest": self.roi_end,
+            "Baseline correction window": self.peak_width,
+            "Apply baseline correction": self.correct_baseline,
+            "Alignment time window": self.alignment_time_window,
+            "Alignment min. peaks": self.alignment_min_peaks,
+            "Alignment S/N cutoff": self.alignment_sn_cutoff
+        }
 
-        return True
+        global_settings = pd.DataFrame([
+            {"Setting": key, "Value": value}
+            for key, value in global_settings_dict.items()
+        ])
+
+        if not aligned:
+            alignment_peaks = None
+        else:
+            # Take alignment peaks dataframe and fill in the empty
+            # settings with the global settings.
+            alignment_peaks = self.alignment_list_df.copy()
+            alignment_peaks["time_window"] = (
+                alignment_peaks["time_window"]
+                .fillna(self.alignment_time_window)
+            )
+            alignment_peaks["sn_cutoff"] = (
+                alignment_peaks["sn_cutoff"]
+                .fillna(self.alignment_sn_cutoff)
+            )
+
+        utils.write_to_excel(
+            out_path=self.excel_path,
+            data_dict={
+                "Data": quantitation_results,
+                "Global settings": global_settings,
+                "Alignment peaks": alignment_peaks,
+                "Peak list": self.peaks_list_df
+            }
+        )

@@ -16,7 +16,16 @@ class FldChromatogram(Chromatogram):
     """Represents and HPLC-FLD chromatogram.
     
     Attributes:
-        ...
+        name (str): Name of the chromatogram.
+        peak_width (float): Typical width of the chromatographic peak. This
+            value is used to determine the number of SNIP iterations during
+            baseline correction. In the user interface, it is called the
+            'baseline correction window'.
+        alignment_peaks (list[AlignmentPeak] | None): An optional list 
+            containing instances of `AlignmentPeak`. Only required when
+            performing retention time alignment on the chromatogram.
+        target_peaks (list[TargetPeak] | None): A list containing instances of 
+            `TargetPeak`, specifying chromatogram peaks to be quantified.
     """
 
     def __init__(
@@ -43,8 +52,13 @@ class FldChromatogram(Chromatogram):
                 baseline correction. A generous value should be used, because
                 an underestimation can result in subtracting real signal (see
                 https://cremerlab.github.io/hplc-py/methodology/baseline.html).
-            alignment_peaks: An optional list containing instanced of `AlignmentPeak`.
-                Only required when performing retention time alignment.
+                Note that this is called the 'baseline correction window' in 
+                the user interface.
+            alignment_peaks: An optional list containing instances of 
+                `AlignmentPeak`. Only required when performing retention time 
+                alignment.
+            target_peaks: A list containing instances of `TargetPeak`, specifying
+                chromatogram peaks to be quantified.
         """
         self.logger = logging.getLogger(self.__class__.__name__)
         self.name = name
@@ -295,7 +309,7 @@ class FldChromatogram(Chromatogram):
 
         This function collects for each peak a dictionary containing the
         background-subtracted peak area, retention time residual, S/N and
-        Gaussian Peak Quality (GPQ) score.
+        Gaussian Shape Similarity (GSS) score.
 
         Returns:
             A nested dictionary: peak names as keys and dictionaries containing
