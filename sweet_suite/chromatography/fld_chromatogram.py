@@ -244,8 +244,10 @@ class FldChromatogram(Chromatogram):
             if sn >= peak.alignment_sn_cutoff:
                 alignment_data.append((time_observed, peak.time_required))
 
-        # Check if there are enough data points for fitting.
-        if len(alignment_data) < min_peaks:
+        # Check if there are enough data points for fitting, using the unique
+        # observed retention times in case there are duplicate or overlapping
+        # alignment windows that selected the same measured apex.
+        if len({observed for observed, _ in alignment_data}) < min_peaks:
             self.logger.warning(
                 "Insufficient number of data points for alignment fit."
             )
