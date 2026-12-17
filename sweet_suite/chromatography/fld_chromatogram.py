@@ -91,6 +91,12 @@ class FldChromatogram(Chromatogram):
         if window_points % 2 == 0:
             window_points += 1
 
+        n_iterations = (window_points - 1) // 2
+        if n_iterations < 1:
+            raise ValueError(
+                "Increase the baseline correction window so at least one SNIP iteration can be performed."
+            )
+
         return (window_points - 1) // 2
 
     @staticmethod
