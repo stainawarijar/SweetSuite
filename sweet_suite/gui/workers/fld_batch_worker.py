@@ -273,29 +273,29 @@ class FldBatchWorker(QObject):
                 self.finished.emit(False)
                 return
 
-            try:
-                self.export_results(
-                    aligned=(
-                        aligned_finished if aligned_finished is not None
-                        else False
-                    ),
-                    quantitation_results=quantitation_results
-                )
-                self.logger.info("FldBatchWorker finished")
-                self.finished.emit(True)
-            except Exception as exc:
-                self.logger.exception(
-                    "Unexpected error while exporting results: "
-                    f"{str(exc)}"
-                )
-                self.error.emit(
-                    "Processing error",
-                    "Unexpected error while exporting results:",
-                    str(exc),
-                    "Critical"
-                )
-                self.finished.emit(False)
-                return
+        try:
+            self.export_results(
+                aligned=(
+                    aligned_finished if aligned_finished is not None
+                    else False
+                ),
+                quantitation_results=quantitation_results
+            )
+            self.logger.info("FldBatchWorker finished")
+            self.finished.emit(True)
+        except Exception as exc:
+            self.logger.exception(
+                "Unexpected error while exporting results: "
+                f"{str(exc)}"
+            )
+            self.error.emit(
+                "Processing error",
+                "Unexpected error while exporting results:",
+                str(exc),
+                "Critical"
+            )
+            self.finished.emit(False)
+            return
 
     def get_txt_file_paths(
         self,
