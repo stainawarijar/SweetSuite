@@ -22,11 +22,11 @@ TIMEOUT_MS = 5000
 
 def parse_version(value: str) -> tuple[int, int, int]:
     """Return a numeric version tuple, accepting an optional 'v' prefix.
-    
-    Args: 
+
+    Args:
         value: The version number 'x.y.z' as a string, optionally containing
             a 'v' prefix.
-    
+
     Returns:
         A tuple containing major (x), minor (y) and patch (z) version numbers
         as integers (x, y, z).

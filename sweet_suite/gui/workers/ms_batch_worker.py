@@ -22,7 +22,7 @@ from ...mzxml import Mzxml
 from ...utils import utils
 
 
-class BatchWorker(QObject):
+class MsBatchWorker(QObject):
     """
     PyQt6 worker for batch processing mass spectrometry data in SweetSuite.
 
@@ -76,7 +76,7 @@ class BatchWorker(QObject):
         super().__init__(parent)
         self.start_time = datetime.now().strftime("%d-%m-%Y_%H%M")
         self.logger = logging.getLogger(self.__class__.__name__)
-        self.logger.info(f"\nBatchWorker initialized at {self.start_time}")
+        self.logger.info(f"\nMsBatchWorker initialized at {self.start_time}")
         self.blocks = blocks
         self.raw_folder_path = raw_folder_path
         self.ms_only = ms_only
@@ -124,12 +124,12 @@ class BatchWorker(QObject):
 
     def stop(self) -> None:
         """Request the worker to stop processing."""
-        self.logger.info("BatchWorker stop requested by user")
+        self.logger.info("MsBatchWorker stop requested by user")
         self.stop_requested = True
     
     def run(self) -> None:
         """Main execution method for batch processing."""
-        self.logger.info("BatchWorker run started")
+        self.logger.info("MsBatchWorker run started")
         # Generate analytes reference file if applicable.
         if self.analytes_list_df is None and self.analytes_ref_df is None:
             self.logger.info(
@@ -218,7 +218,7 @@ class BatchWorker(QObject):
         # Check if stopped before continuing.
         if self.stop_requested:
             self.logger.info(
-                "BatchWorker aborted after generation of reference file"
+                "MsBatchWorker aborted after generation of reference file"
             )
             self.aborted.emit()
             return
@@ -244,8 +244,21 @@ class BatchWorker(QObject):
         if self.ms_only:
             self.logger.info("MS-only mode: skipping alignment")
             aligned_finished = None
+
         elif self.alignment_list_df is None:
             aligned_finished = None
+
+        elif len(self.alignment_list_df) < self.alignment_min_peaks:
+            self.logger.error("Not enough alignment peaks specified")
+            self.error.emit(
+                "Specify more alignment peaks specified",
+                "The provided alignment list does not contain enough peaks.",
+                f"{len(self.alignment_list_df)} peaks are specified, but at least {self.alignment_min_peaks} are required.",
+                "Warning"
+            )
+            self.finished.emit(False)
+            return
+
         else:
             try:
                 # Collect all mzXML file paths.
@@ -290,7 +303,7 @@ class BatchWorker(QObject):
         
         # Check if stopped before continuing.
         if self.stop_requested:
-            self.logger.info("BatchWorker aborted after alignment")
+            self.logger.info("MsBatchWorker aborted after alignment")
             self.aborted.emit()
             return
         
@@ -400,7 +413,7 @@ class BatchWorker(QObject):
                 ),
                 quantitation_results=quantitation_results
             )
-            self.logger.info("BatchWorker finished successfully")
+            self.logger.info("MsBatchWorker finished successfully")
             self.finished.emit(True)
         except Exception as e:
                 self.logger.exception(
@@ -582,7 +595,7 @@ class BatchWorker(QObject):
             mzxml_file_paths: List of paths to mzXML files to align.
         
         Returns:
-            True if alignment finished. False if alignment was aborted.
+            `True` if alignment finished. `False` if alignment was aborted.
         """
         # Create a list with alignment features.
         alignment_features = sorted([
@@ -617,7 +630,7 @@ class BatchWorker(QObject):
             for idx, path in enumerate(mzxml_file_paths):
                 # Check if stop was requested.
                 if self.stop_requested:
-                    self.logger.info("BatchWorker stop requested during alignment")
+                    self.logger.info("MsBatchWorker stop requested during alignment")
                     self.aborted.emit()
                     return False
 
@@ -637,13 +650,13 @@ class BatchWorker(QObject):
                 # Create figure.
                 plot = mzxml.plot_alignment_fit(fit_eics)
                 if plot is not None:
-                    self.logger.info(
-                        f"Alignment fit succesful for {os.path.basename(path)}"
-                    )
-                    pdf.savefig(plot)
-                    plt.close(plot)
-                    # Set plot to None to free up memory.
-                    plot = None
+                    try:
+                        pdf.savefig(plot)
+                        self.logger.info(
+                            f"Alignment fit succesful for {os.path.basename(path)}"
+                        )
+                    finally:
+                        plt.close(plot)
                 else:
                     self.logger.info(
                         f"Alignment fit failed for {os.path.basename(path)}"
@@ -844,7 +857,7 @@ class BatchWorker(QObject):
 
         # Read in analytes reference Excel file.
         # Then extract the data for the calibrants.
-        analytes_ref = pd.read_excel(analytes_ref_path)
+        analytes_ref = utils.read_excel(analytes_ref_path)
         ref_calibrants = analytes_ref[analytes_ref["calibrant"]]
 
         # Create a list with required output parameters.
@@ -894,7 +907,7 @@ class BatchWorker(QObject):
                 # Check if stop was requested.
                 if self.stop_requested:
                     self.logger.info(
-                        "BatchWorker stop requested during quantitation"
+                        "MsBatchWorker stop requested during quantitation"
                     )
                     self.aborted.emit()
                     return
@@ -1134,7 +1147,7 @@ class BatchWorker(QObject):
         """
         # Read in analytes reference Excel file.
         # Then extract the data for the calibrants.
-        analytes_ref = pd.read_excel(analytes_ref_path)
+        analytes_ref = utils.read_excel(analytes_ref_path)
         ref_calibrants = analytes_ref[analytes_ref["calibrant"]]
 
         # Create a list with required output parameters.
@@ -1200,7 +1213,7 @@ class BatchWorker(QObject):
                 # Check if stop was requested.
                 if self.stop_requested:
                     self.logger.info(
-                        "BatchWorker stop requested during quantitation"
+                        "MsBatchWorker stop requested during quantitation"
                     )
                     self.aborted.emit()
                     return
@@ -1278,7 +1291,7 @@ class BatchWorker(QObject):
                     finally:
                         plt.close(spectrum.calibration_plot)
                         spectrum.calibration_plot = None
-                        
+
                 elif not calibrants_df.empty:
                     failed_plot = self.plot_failed_calibration(
                         file_name=file_name,

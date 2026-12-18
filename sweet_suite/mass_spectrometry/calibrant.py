@@ -1,3 +1,5 @@
+import logging
+
 import numpy as np
 
 from .isotopic_peak import IsotopicPeak
@@ -61,6 +63,7 @@ class Calibrant(IsotopicPeak):
                 calibration m/z window.
         """                                                                       
         super().__init__(mz_exact, charge, spectrum, quantitation_mz_window)
+        self.logger = logging.getLogger(self.__class__.__name__)
         self.time = time
         self.time_window = time_window
         self.background_mass_window = background_mass_window
@@ -95,7 +98,7 @@ class Calibrant(IsotopicPeak):
         """
         if not np.all(np.isfinite((self.mz_observed, self.signal))):
             return np.nan
-        
+
         try:
             background_and_noise = self.get_background_and_noise(
                 target_mz=self.mz_observed,

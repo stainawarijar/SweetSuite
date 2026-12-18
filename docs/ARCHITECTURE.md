@@ -22,6 +22,7 @@ contributors understand how the components fit together.
 - [Key data flows](#key-data-flows)
   - [LC-MS mode](#lc-ms-mode)
   - [MS-only mode](#ms-only-mode)
+  - [LC-FLD mode](#lc-fld-mode)
 - [Dependencies](#dependencies)
 - [Build and distribution](#build-and-distribution)
 
@@ -29,8 +30,9 @@ contributors understand how the components fit together.
 
 ## Overview
 
-SweetSuite is a PyQt6 desktop application for processing **LC-MS** and **MS-only**
-glycoproteomics data. Its two main capabilities are:
+SweetSuite is a PyQt6 desktop application with **LC-MS**, **MS-only**, and
+**LC-FLD** settings pages. LC-FLD aligns chromatograms, integrates target peaks
+and exports results and settings to Excel. The MS workflows support:
 
 1. **Retention time alignment** — corrects systematic RT drift across mzXML files
    using a set of user-defined alignment features.
@@ -43,13 +45,15 @@ The application is intentionally structured in layers:
 ```
 GUI layer (PyQt6)
      │
-     └─ Batch orchestration (BatchWorker, QThread)
+     └─ BatchCoordinator (shared progress dialog and QThread lifecycle)
+             ├─ FldBatchWorker (LC-FLD processing)
+             └─ MsBatchWorker (LC-MS and MS-only processing)
              │
-             ├─ Input parsing   (InputAnalyte, BlockParser)
-             ├─ Data I/O        (Mzxml, MzxmlDataBlock, SumSpectrum)
-             ├─ Chromatography  (AlignmentFeature, Eic, alignment)
-             ├─ Mass spectrometry (MassSpectrum, Analyte, IsotopicPeak, Calibrant)
-             └─ Reporting       (ms_tables, write_to_excel)
+                 ├─ Input parsing   (InputAnalyte, BlockParser)
+                 ├─ Data I/O        (Mzxml, MzxmlDataBlock, SumSpectrum)
+                 ├─ Chromatography  (AlignmentFeature, Eic, alignment)
+                 ├─ Mass spectrometry (MassSpectrum, Analyte, IsotopicPeak, Calibrant)
+                 └─ Reporting       (ms_tables, write_to_excel)
 ```
 
 ---
@@ -66,6 +70,7 @@ SweetSuite/
 │
 ├── blocks/                        # Block definition files (.block), scanned recursively
 ├── docs/                          # Documentation (this file)
+├── tests/                         # GUI regression tests using unittest
 ├── logs/                          # Runtime log files (auto-created)
 │
 └── sweet_suite/                   # Main Python package
@@ -98,6 +103,9 @@ SweetSuite/
     │
     └── gui/                       # PyQt6 GUI layer
         ├── main_window.py         # MainWindow: thin coordinator
+        ├── processing_mode.py     # ProcessingMode enum: LC-MS, MS-only, LC-FLD
+        ├── ms_page.py             # Persistent settings page for both MS modes
+        ├── fld_page.py            # LC-FLD settings page and input path selectors
         ├── dialogs/               # Modal dialogs
         │   └── advanced_settings_handler.py
         ├── managers/              # Business-logic managers
@@ -109,17 +117,21 @@ SweetSuite/
         │   └── template_manager.py
         ├── qtdesigner_files/      # Qt Designer .ui files + generated Python
         │   ├── gui_main.ui / .py
+        │   ├── gui_ms.ui / .py
+        │   ├── gui_lc_fld.ui / .py
+        │   ├── gui_chromatogram.ui / .py
         │   ├── gui_advanced_settings.ui / .py
         │   └── batch_status.ui / .py
-        ├── ui/                    # UI helpers and setup
-        │   ├── ui_helpers.py
-        │   └── ui_setup.py
+        ├── ui/                    # Shared UI helpers
+        │   └── ui_helpers.py
         ├── widgets/               # Custom PyQt6 widgets
         │   └── scientific_spin_box.py
         ├── workers/               # Background thread workers
-        │   └── batch_worker.py
+        │   ├── ms_batch_worker.py  # MsBatchWorker: implemented MS pipeline
+        │   └── fld_batch_worker.py # FldBatchWorker: LC-FLD mode
         ├── viewers/               # In-app data viewers
-        │   └── xy_spectrum_viewer.py
+        │   ├── xy_spectrum_viewer.py
+        │   └── chromatogram_viewer.py # LC-FLD chromatogram viewer
         └── assets/                # SVG icons (Google Material Icons)
 ```
 
@@ -138,8 +150,11 @@ Responsible for bootstrapping the application:
    `stdout`.
 3. On Windows, assigns the application user-model ID so the taskbar associates
    the process with SweetSuite rather than `python.exe`.
-4. Creates the `QApplication`, applies a custom Fusion-based light palette,
+4. Configures Chromium logging, enables shared OpenGL contexts and creates the `QApplication`, applies a custom Fusion-based light palette,
    and shows `MainWindow`.
+5. Schedules `UpdateCheckManager.start()` on the Qt event loop and connects
+   application shutdown to `stop()` to cancel any pending release check.
+
 
 ---
 
@@ -299,11 +314,11 @@ using these data for quantitation. It provides:
   `[mz_exact ± quantitation_mz_window]`, including the interpolated boundaries.
 - `get_maximum_intensity()` — returns the intensity of the highest local
   maximum within `[mz_exact ± quantitation_mz_window]`. Returns `0.0` if the
-  window has no strict interior local maximum. Endpoints and flat plateaus
-  do not qualify; an explicitly empty `data` array returns `NaN`.
+  window has no interior maximum. A flat apex counts at its first sample if
+  both sides are lower. Endpoints are excluded. Empty data returns `NaN`.
 - `get_spline_maximum()` — fits a cubic spline over `[mz_exact ± mz_window]`
   using measured samples and returns the `(m/z, intensity)` of the highest
-  strict interior local maximum on an evaluated spline grid. Only when the
+  interior maximum on the spline grid using the same flat-apex rule. Only when the
   fitted spline has no local maximum does it check for a measured local
   maximum. Fewer than four measured points, a failed fit, or no local maximum
   returns `(NaN, NaN)`. Used for mass error calculation and calibration.
@@ -369,7 +384,7 @@ does not itself trigger calibration.
 1. **Calibration** — `fit_calibration()` fits the required correction
    `mz_exact - mz_observed` as a quadratic function of observed m/z. The fitted
    correction is added to every observed m/z value. In LC-MS mode,
-   `BatchWorker` applies the per-window S/N thresholds, pools qualifying
+   `MsBatchWorker` applies the per-window S/N thresholds, pools qualifying
    calibrants from all enabled sum spectra in an mzXML file, enforces the
    minimum calibrant count on that pool, fits once, and supplies the resulting
    coefficients to every enabled `MassSpectrum` for that file.
@@ -397,7 +412,7 @@ does not itself trigger calibration.
    `write_on_failure=False`. A plot requires both fit coefficients and
    `calibrants_to_fit`; applying supplied coefficients alone can calibrate
    data without producing a plot. Failure figures are created by
-   `BatchWorker.plot_failed_calibration()`.
+   `MsBatchWorker.plot_failed_calibration()`.
 
 ---
 
@@ -440,8 +455,10 @@ bin spacing during peak quantitation.
 
 | File | Purpose |
 |---|---|
-| `alignment_template.xlsx` | Template Excel file for the alignment list |
-| `analytes_template.xlsx` | Template Excel file for the analytes list |
+| `lc_ms_alignment_template.xlsx` | LC-MS alignment list template |
+| `ms_analytes_template.xlsx` | Analytes list template shared by LC-MS and MS-only |
+| `lc_fld_alignment_template.xlsx` | LC-FLD alignment list template |
+| `lc_fld_peaks_template.xlsx` | LC-FLD peaks list template |
 | `template.block` | Template block file with comments explaining the format |
 | `default_settings.csv` | Default GUI settings loaded on first run / settings reset |
 
@@ -474,12 +491,40 @@ and delegates all non-trivial behaviour to dedicated manager objects.
 
 Initialises and wires together all GUI components:
 
-- Calls `UISetup` to apply icons, tooltips, and table styling.
+- Applies main-window menu icons and global widget behaviour.
 - Creates manager instances and stores them as attributes.
 - Connects Qt signals (button clicks, menu actions) to the appropriate
   manager methods.
 - Holds the shared application state: `alignment_list_df`, `analytes_list_df`,
-  `analytes_ref_df`, `blocks`, and `ms_only_mode`.
+  `analytes_ref_df`, `blocks`, `ms_only_mode`, `ref_file_mode`, and `processing_mode`.
+- Hosts persistent MS and FLD forms in the Designer shell's `stackedWidget`.
+  The shell UI is `ui`; managers for MS settings receive `ms_ui`, while FLD
+  startup reads `fld_ui`. Changing pages preserves their widget values.
+- Lazily imports the spectrum and chromatogram viewers when opened, deferring
+  Plotly and Qt WebEngine imports until needed.
+- Uses the fixed launch size from the Designer shell, with minimize and close
+  title-bar controls.
+
+#### Settings pages and processing mode
+
+- **`ProcessingMode`** (`processing_mode.py`) defines `LC_MS`, `MS_ONLY`, and
+  `LC_FLD`. The mode selector switches between `MsPage` and `FldPage`.
+- **`MsPage`** (`ms_page.py`) wraps `gui_ms.py` and is shared by both MS modes.
+  It owns its button icons, tooltips, and calibration-table styling. MS-only
+  mode disables alignment and retention-time controls.
+- **`FldPage`** (`fld_page.py`) wraps the generated `gui_lc_fld.py` and owns its
+  icons and tooltips through dedicated setup methods. `MainWindow` connects its
+  folder and Excel-list selectors and clear buttons, consistently with the MS
+  page. The page stores paths in widgets; FLD input tables are not parsed or
+  validated yet. The inherited widget names `path_mzxml` and
+  `open_mzxml_path` refer to the FLD raw-data folder on this page.
+- A validated MS analytes or reference file determines the MS mode from its
+  retention-time columns and locks the mode selector until the file is cleared.
+  Clearing the input restores LC-MS mode. A rejected replacement preserves the
+  existing input and mode. A reference file also disables controls whose values
+  are supplied by that file.
+- Toolbar and menu actions remain enabled in every processing mode. MS and FLD
+  templates and viewers remain available as separate menu actions.
 
 #### managers/
 
@@ -488,13 +533,20 @@ UI object(s) it needs, making them independently testable.
 
 | Class | File | Responsibility |
 |---|---|---|
-| `BatchCoordinator` | `batch_coordinator.py` | Starts/stops the batch worker thread; shows the progress dialog; routes `pyqtSignal` callbacks to the UI |
-| `BatchWorker` | `workers/batch_worker.py` | Runs the complete processing pipeline in a `QThread`; emits progress/finished/error signals |
+| `BatchCoordinator` | `batch_coordinator.py` | Creates the MS or FLD worker through separate startup methods; shares thread lifecycle, cancellation, progress dialog, and event handling |
 | `BlockParser` | `block_parser.py` | Reads all `.block` files in the selected directory and builds the `blocks` dict; validates element names and value types; populates the *Charge carrier* dropdown (`update_charge_carriers`) and the *Mass modifier (optional)* dropdown (`update_mass_modifiers`) from the parsed blocks |
 | `CalibrationTableManager` | `calibration_table_manager.py` | Populates the interactive calibration S/N table when an analytes list is loaded |
 | `FileHandlers` | `file_handlers.py` | Opens file dialogs; reads and validates alignment and analytes Excel files. When an `.xlsx` file is uploaded as the analytes input, detects automatically whether it is an analytes list or a pre-generated reference file, validates accordingly, and routes to the appropriate handler. Reference file validation includes the `charge_carrier` and `mass_modifier` string columns |
-| `SettingsManager` | `settings_manager.py` | Exports all GUI settings to CSV; imports settings from CSV; resets to defaults |
-| `TemplateManager` | `template_manager.py` | Copies template files (alignment list, analytes list, block) to a user-chosen directory |
+| `SettingsManager` | `settings_manager.py` | Exports/imports MS page and advanced settings as CSV; resets them to defaults |
+| `TemplateManager` | `template_manager.py` | Copies LC-MS alignment, MS analytes, LC-FLD alignment/peaks, and block templates to a user-chosen directory |
+
+`start_batch_process()` validates MS inputs and constructs `MsBatchWorker`.
+`start_fld_batch_process()` reads paths and alignment settings from `fld_ui`
+and constructs `FldBatchWorker`, without parsing MS blocks or reading MS settings.
+Both call `start_worker()` to move the worker to a `QThread` and connect signals.
+`finished(bool)` and `aborted()` stop the thread and schedule worker deletion;
+`error(...)` displays a message, with the worker subsequently emitting a terminal
+signal for cleanup. Both workers expose `run()` and cooperative `stop()` methods.
 
 #### dialogs/
 
@@ -510,7 +562,7 @@ UI object(s) it needs, making them independently testable.
   batch start and persisted via `SettingsManager`. A further checkbox controls
   whether calibration figures display required m/z corrections instead of
   mass errors in ppm. When `save_xy` is enabled,
-  `BatchWorker` calls `MassSpectrum.write_xy()` before quantitation, writing
+  `MsBatchWorker` calls `MassSpectrum.write_xy()` before quantitation, writing
   tab-delimited `.xy` files into a dedicated `xy_<timestamp>/` subdirectory
   inside the batch folder. The written data is the (potentially calibrated)
   `MassSpectrum` content. In MS-only mode the file is only written when at
@@ -520,9 +572,6 @@ UI object(s) it needs, making them independently testable.
 
 - **`UIHelpers`** — stateless helper methods: `show_message_box()`,
   `disable_spinbox_scroll()`.
-- **`UISetup`** — stateless setup methods called once during window
-  initialisation: `setup_menu_icons()`, `setup_button_icons()`,
-  `setup_tooltips()`, `setup_table_styling()`.
 
 #### widgets/
 
@@ -533,26 +582,34 @@ UI object(s) it needs, making them independently testable.
 #### qtdesigner_files/
 
 Contains the `.ui` files (Qt Designer XML) and the corresponding generated
-Python classes (`Ui_MainWindow`, `Ui_advanced_settings`, `Ui_batch_status`).
+Python classes (`Ui_MainWindow`, settings-page `Ui_Form` classes,
+`Ui_advanced_settings`, `Ui_batch_status`). The main form supplies the shell;
+MS, LC-FLD, and chromatogram layouts live in their own forms.
 These files should not be edited by hand; re-generate them with
 `pyuic6 <file>.ui -o <file>.py` after modifying layouts in Qt Designer.
 
 #### viewers/
 
 - **`xy_spectrum_viewer.py`** — `launch_xy_viewer(parent)` opens a
-  `QFileDialog` to select a `.xy` file, loads it with `numpy.loadtxt`, and
-  shows a non-modal `QDialog` (`_XYSpectrumDialog`) with an embedded
-  `FigureCanvasQTAgg` (matplotlib Qt backend). Large files remain interactive
-  through dynamic resampling: an `xlim_changed` callback triggers
-  `_minmax_downsample` on every zoom or pan event, capping the number of
-  rendered points at `MAX_POINTS` (5 000) while always preserving per-bucket
-  min and max so no peaks are dropped. Memory is freed immediately on window
-  close via `WA_DeleteOnClose`. Triggered by `Tools → View '.xy' mass
-  spectrum` in `MainWindow.connect_signals()`.
+  `QFileDialog` to select up to ten `.xy` files, loads and validates it with
+  `numpy.loadtxt`, sorts by m/z, and displays the spectrum using
+  `plotly.express.line` in a non-modal Qt dialog with `QWebEngineView`.
+  Self-contained HTML is loaded from a temporary file and removed on close.
+  Min/max sampling limits rendering to 10,000 points per spectrum. A `QWebChannel`
+  bridge resamples the visible range on zoom, pan, and reset, retaining
+  the original data in Python. SVG rendering avoids requiring WebGL. The plot uses a distinct color and filename legend entry for each spectrum,
+  the `simple_white` template, and m/z and Intensity axis labels. Plotly
+  provides zoom, pan, reset, and image export controls. Triggered by
+  `Tools → View '.xy' mass spectrum` in `MainWindow.connect_signals()`.
+
+- **`chromatogram_viewer.py`** — `launch_chromatogram_viewer(parent)` opens a
+  non-modal `ChromatogramWindow` using `gui_chromatogram.py`. A Plotly figure
+  embedded in `QWebEngineView` displays loaded chromatograms. Users can apply
+  baseline correction and switch between raw and corrected traces.
 
 #### workers/
 
-- **`BatchWorker(QObject)`** — the core processing engine. Instantiated and
+- **`MsBatchWorker(QObject)`** (`ms_batch_worker.py`) — the MS processing engine. Instantiated and
   moved to a `QThread` by `BatchCoordinator`. The `run()` method executes the
   full pipeline sequentially and emits `ref_progress`, `alignment_progress`,
   and `quantitation_progress` signals to drive the progress bar in the UI.
@@ -576,6 +633,11 @@ These files should not be edited by hand; re-generate them with
   When a pre-loaded reference DataFrame (`analytes_ref_df`) is available,
   the reference generation step is skipped and the DataFrame is written
   directly to disk via `write_ref_df()`.
+
+- **`FldBatchWorker(QObject)`** (`fld_batch_worker.py`) — processes text chromatograms
+  with optional baseline correction and retention time alignment. It checks
+  peak windows against the sampled region and exports quantitation results
+  and settings to Excel.
 
 ---
 
@@ -628,7 +690,7 @@ User uploads:
 
 BatchCoordinator.start_batch_process()
   └─ BlockParser.parse_blocks()  → blocks dict
-  └─ BatchWorker(run in QThread)
+  └─ MsBatchWorker(run in QThread)
 
   1. Build reference table
      [skipped if a reference file was uploaded directly]
@@ -647,7 +709,7 @@ BatchCoordinator.start_batch_process()
         Mzxml.plot_alignment_fit(fit_eics)  → alignment PDF (matplotlib)
         Mzxml.align_retention_times(fit_eics) → rewrite RT values in XML
 
-     c. Sum spectra generation  [if analytes list or reference file provided]
+     c. Sum spectra generation  [if analytes or reference input provided]
         Mzxml.create_sum_spectrum(time, time_window, resolution)
           └─ SumSpectrum (per RT window)
 
@@ -659,7 +721,7 @@ BatchCoordinator.start_batch_process()
         )
           └─ Calibrant (per locally available calibrant peak)
                └─ IsotopicPeak: extract data, spline max → mz_observed
-        BatchWorker:
+        MsBatchWorker:
           └─ pool calibrants from enabled sum spectra
           └─ filter each window's calibrants by its S/N threshold
           └─ enforce the minimum count on the global pool
@@ -675,17 +737,22 @@ BatchCoordinator.start_batch_process()
           └─ MassSpectrum.quantify_analytes(reference)
                └─ IsotopicPeak: area, height, mass error; shared background/noise
                └─ Analyte (per analyte+charge): aggregate metrics
-        BatchWorker: accumulate per-file tables in a temporary CSV
+        MsBatchWorker: accumulate per-file tables in a temporary CSV
         utils.write_to_excel()  → results .xlsx
 
   BatchCoordinator: update progress bar, show completion message
 ```
 
+The worker performs alignment across the batch before starting quantitation;
+the diagram above groups the operations by input file for readability. With
+aligned-only quantitation enabled, only mzXML files whose basenames start with `aligned` are
+used for quantitation.
+
 ### MS-only mode
 
 The MS-only mode skips mzXML parsing and alignment entirely.
 The user provides `.xy` files (two-column tab-delimited m/z and intensity).
-`BatchWorker.read_xy_file()` loads space- or tab-delimited data and requires
+`MsBatchWorker.read_xy_file()` loads space- or tab-delimited data and requires
 exactly two columns. If any intensity is negative, all intensities are shifted
 so the minimum is zero. It preserves row order; input m/z values must already
 be increasing. Empty files and files rejected with `ValueError` are skipped.
@@ -697,6 +764,22 @@ is met. There are no retention-time groups or per-window calibration settings.
 XY export in this mode occurs only when calibrants were supplied, avoiding an
 unchanged copy when calibration was not attempted.
 
+### LC-FLD mode
+
+```
+FldPage: select raw-data folder and optional peaks/alignment Excel paths
+  └─ Start processing button
+       └─ BatchCoordinator.start_fld_batch_process()
+            └─ snapshot fld_ui paths and alignment settings
+            └─ start_worker(): FldBatchWorker.run() in QThread
+                 ├─ cancellation requested → aborted()
+                 ├─ missing folder → error(...) + finished(False)
+                 ├─ align text chromatograms if an alignment list is supplied
+                 ├─ quantify requested peaks with per-peak or default windows
+                 └─ export results and settings to Excel
+            └─ close progress dialog, restore GUI, clean up thread
+```
+
 ---
 
 ## Dependencies
@@ -706,6 +789,8 @@ Runtime dependencies are pinned in `requirements.txt` for Python 3.14.
 | Package | Purpose |
 |---|---|
 | `PyQt6` | GUI framework |
+| `PyQt6-WebEngine` | Embedded browser for Plotly viewers |
+| `plotly` | Interactive spectrum and chromatogram plots |
 | `numpy` | Numerical arrays, signal processing |
 | `scipy` | Curve fitting (`curve_fit`), spline interpolation |
 | `pandas` | Tabular data (analyte lists, results) |

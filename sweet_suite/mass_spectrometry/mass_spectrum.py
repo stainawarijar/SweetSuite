@@ -18,7 +18,7 @@ class MassSpectrum():
     calibrant observations for the spectrum's retention-time window. It can
     fit a quadratic m/z calibration from explicitly assigned calibrants or
     apply supplied calibration coefficients. In LC-MS processing,
-    `BatchWorker` pools calibrants across enabled sum spectra, fits one global
+    `MsBatchWorker` pools calibrants across enabled sum spectra, fits one global
     calibration per mzXML file, and supplies that fit to every enabled sum
     spectrum. The class also provides methods for quantifying analytes,
     plotting the calibration, and exporting spectrum data.
@@ -490,7 +490,7 @@ class MassSpectrum():
 
             # Check if there is enough background region around the first peak.
             # Note that the first peak is not necessarily the isotopologue with
-            # index zero. For large analytes, that peak may not be included in 
+            # index zero. For large analytes, that peak may not be included in
             # the reference file because its relative abundance is too small.
             # Therefore `prev_analyte_label` is used.
             if analyte_label != prev_analyte_label:

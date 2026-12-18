@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [Unreleased]
+### Added
+- Added LC-FLD chromatogram viewing, peak quantitation and results export.
+- Added automatic release checks at startup.
+
 ## [0.5.0]
 ### Changed
 - Changed isotopic peak integration to include the exact lower and upper quantitation-window boundaries by linearly interpolating their intensities before trapezoidal integration. 

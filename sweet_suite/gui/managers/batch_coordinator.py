@@ -6,7 +6,8 @@ from PyQt6.QtWidgets import QDialog, QMessageBox, QListWidgetItem
 from ..qtdesigner_files.batch_status import Ui_batch_status
 from ...utils import utils
 from ..ui.ui_helpers import UIHelpers
-from ..workers.batch_worker import BatchWorker
+from ..workers.ms_batch_worker import MsBatchWorker
+from ..workers.fld_batch_worker import FldBatchWorker
 
 
 class BatchCoordinator:
@@ -135,7 +136,7 @@ class BatchCoordinator:
             raw_folder_path = None
         
         # Set up batch worker
-        self.batch_worker = BatchWorker(
+        self.batch_worker = MsBatchWorker(
             blocks=self.parent.blocks,
             raw_folder_path=raw_folder_path,
             ms_only=self.parent.ms_only_mode,
@@ -170,6 +171,66 @@ class BatchCoordinator:
             save_xy=bool(self.advanced_ui.checkBox_save_xy.isChecked()),
             plot_mz_corrections=bool(self.advanced_ui.checkBox_plot_mz_corrections.isChecked())
         )
+        self.start_worker()
+
+    def start_fld_batch_process(self) -> None:
+        """Start the LC-FLD worker using only the FLD page settings."""
+        ui = self.parent.fld_ui
+        folder = ui.path_mzxml.item(0)
+        if folder is None or not folder.text().strip():
+            UIHelpers.show_message_box(
+                self.parent, title="Missing batch directory",
+                text="Select a folder containing LC-FLD raw data files.",
+                informative_text="", icon="Warning",
+            )
+            return
+
+        alignment_list_df = self.parent.fld_alignment_list_df
+        peaks_list_df = self.parent.fld_peaks_list_df
+        if peaks_list_df is not None and peaks_list_df.empty:
+            peaks_list_df = None
+        if alignment_list_df is None and peaks_list_df is None:
+            UIHelpers.show_message_box(
+                self.parent, title="Missing LC-FLD lists",
+                text="Select an alignment list or a peaks list with at least one target.",
+                icon="Warning",
+            )
+            return
+
+        alignment_time_window = float(ui.alignment_time_window.value())
+        integration_window = float(ui.integration_window.value())
+        for df, column, window, label in (
+            (alignment_list_df, "time_window", alignment_time_window, "Alignment time window"),
+            (peaks_list_df, "integration_window", integration_window, "Integration window"),
+        ):
+            if df is not None and window <= 0 and df[column].isna().any():
+                UIHelpers.show_message_box(
+                    self.parent, title="Invalid retention time window",
+                    text=f"Set the default {label.lower()} to a value greater than zero.",
+                    icon="Warning",
+                )
+                return
+
+        self.batch_worker = FldBatchWorker(
+            raw_folder_path=folder.text(),
+            peaks_list_df=peaks_list_df,
+            alignment_list_df=alignment_list_df,
+            alignment_time_window=alignment_time_window,
+            alignment_sn_cutoff=float(ui.alignment_sn_cutoff.value()),
+            alignment_min_peaks=int(ui.alignment_min_peaks.value()),
+            quantitate_aligned_only=ui.quantify_aligned.isChecked(),
+            correct_baseline=ui.correct_baseline.isChecked(),
+            roi_start=float(ui.roi_start.value()),
+            roi_end=float(ui.roi_end.value()),
+            peak_width=float(ui.peak_width.value()),
+            integration_window=integration_window,
+        )
+        self.parent.setEnabled(False)
+        self.batch_start_time = time.perf_counter()
+        self.start_worker()
+
+    def start_worker(self) -> None:
+        """Connect and start either worker with a shared thread lifecycle."""
         # Move batch worker to thread
         self.batch_thread = QThread()
         self.batch_worker.moveToThread(self.batch_thread)
@@ -186,8 +247,6 @@ class BatchCoordinator:
         self.batch_worker.aborted.connect(self.batch_worker.deleteLater)
         self.batch_worker.aborted.connect(self.on_batch_aborted)
         # Worker error signal
-        self.batch_worker.error.connect(self.batch_thread.quit)
-        self.batch_worker.error.connect(self.batch_worker.deleteLater)
         self.batch_worker.error.connect(self.on_batch_error)
         # Progress signals
         self.batch_worker.ref_progress.connect(self.on_ref_progress_update)
@@ -278,6 +337,19 @@ class BatchCoordinator:
         """Setup the batch progress dialog with initial state."""
         self.batch_ui.pushButton.setEnabled(True)
         self.batch_ui.label_processing.setText("Processing files...")
+
+        if isinstance(self.batch_worker, FldBatchWorker):
+            self.batch_ui.label_processing.setText("Preparing LC-FLD batch...")
+            for bar in (
+                self.batch_ui.progressBar_analytes_ref,
+                self.batch_ui.progressBar_alignment,
+                self.batch_ui.progressBar_quantitation,
+            ):
+                bar.setValue(0)
+                bar.setFormat("Not performed")
+            if self.batch_worker.alignment_list_df is not None:
+                self.batch_ui.progressBar_alignment.setFormat("%p%")
+            return
 
         has_analytes = (
             self.parent.analytes_list_df is not None

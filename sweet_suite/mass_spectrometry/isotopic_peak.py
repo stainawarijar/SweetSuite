@@ -4,13 +4,14 @@ import numpy as np
 from scipy.interpolate import InterpolatedUnivariateSpline
 
 from ..resources.constants import ISOTOPES
+from ..utils.utils import find_max_indices
 
 
 class IsotopicPeak:
     """Represents an isotopic peak in a mass spectrum.
 
     An `IsotopicPeak` stores the exact m/z value, charge state, spectrum, 
-    and extraction half-window. It integrates peak areas, measures strict local
+    and extraction half-window. It integrates peak areas, measures local
     maxima, and estimates background and noise. Spectra must be nonempty and
     sorted by increasing m/z. Callers must ensure quantitation-window coverage;
     boundary interpolation otherwise uses the nearest endpoint intensity.
@@ -109,12 +110,11 @@ class IsotopicPeak:
         """Return the intensity of the highest local maximum within the
         m/z range `[mz_exact ± quantitation_mz_window]`.
 
-        A local maximum is defined as a point whose intensity is strictly 
-        greater than both its immediate neighbours. Among all local maxima, 
-        the one with the highest intensity is selected. 
+        A local maximum can be a single sample or a flat apex, with strictly
+        lower intensities on both sides.
         If no local maximum is found (for example, when the window contains
         only a monotonic slope), `0.0` is returned.
-        Endpoints and flat plateaus do not qualify. Interpolated boundary
+        Endpoints do not qualify. Interpolated boundary
         intensities are used as neighbours, but are not candidate maxima.
         Returns `np.nan` if `self.data` is explicitly empty; normal extraction
         includes both boundaries even when no measured points lie inside.
@@ -129,15 +129,8 @@ class IsotopicPeak:
 
         intensities = self.data[:, 1]
 
-        # Find indices for local maxima.
-        max_indices = np.array([
-            i for i in range(1, len(intensities) - 1)
-            if intensities[i] > intensities[i - 1] and
-            intensities[i] > intensities[i + 1]
-        ], dtype=int)
-
-        # Return 0 if there is no local maximum
-        if len(max_indices) == 0:
+        max_indices = find_max_indices(intensities)
+        if not max_indices:
             return 0.0
 
         # Pick the local maximum with the highest intensity.
@@ -275,10 +268,10 @@ class IsotopicPeak:
         
         for i in range(len(bins) - 4):
             intensities = np.concatenate((
-                bins[i][1], 
-                bins[i + 1][1], 
+                bins[i][1],
+                bins[i + 1][1],
                 bins[i + 2][1],
-                bins[i + 3][1], 
+                bins[i + 3][1],
                 bins[i + 4][1]
             ))
 
@@ -287,10 +280,10 @@ class IsotopicPeak:
             if intensities_average < background_average_intensity:
                 background_average_intensity = intensities_average
                 background_area = np.average([
-                    bins[i][0], 
-                    bins[i + 1][0], 
-                    bins[i + 2][0], 
-                    bins[i + 3][0], 
+                    bins[i][0],
+                    bins[i + 1][0],
+                    bins[i + 2][0],
+                    bins[i + 3][0],
                     bins[i + 4][0]
                 ])
                 noise = np.std(intensities, ddof=1)
@@ -309,8 +302,8 @@ class IsotopicPeak:
         the one with the highest intensity is returned. If fitting succeeds
         but the evaluated spline has no local maximum, the highest-intensity
         local maximum in the measured data within the window is returned.
-        A local maximum must be strictly higher than both neighboring points;
-        endpoints are excluded.
+        A flat apex with lower samples on both sides counts as one maximum
+        at its first sample. Endpoints are excluded.
 
         Args:
             mz_window: m/z window (Th) to use around the exact
@@ -364,31 +357,20 @@ class IsotopicPeak:
                 )
                 predicted = spline(mz_array)
 
-                # Find local maxima in the predicted array.
-                max_indices = np.array([
-                    i for i in range(1, len(predicted) - 1)
-                    if predicted[i] > predicted[i - 1] and
-                    predicted[i] > predicted[i + 1]
-                ], dtype=int)
-
-                if len(max_indices) > 0:
+                max_indices = find_max_indices(predicted)
+                if max_indices:
                     # Pick the local maximum with the highest intensity.
                     max_idx = max_indices[np.argmax(predicted[max_indices])]
                     return (mz_array[max_idx], float(predicted[max_idx]))
 
                 # If no local maximum in spline, check the measured data.
                 self.logger.info(
-                    f"Spline fit for m/z {self.mz_exact:.4f} contains no " 
+                    f"Spline fit for m/z {self.mz_exact:.4f} contains no "
                     "local maximum. Checking for a non-fitted local maximum."
                 )
 
-                max_indices = np.array([
-                    i for i in range(1, len(intensities) - 1)
-                    if intensities[i] > intensities[i - 1] and
-                    intensities[i] > intensities[i + 1]
-                ], dtype=int)
-
-                if len(max_indices) > 0:
+                max_indices = find_max_indices(intensities)
+                if max_indices:
                     self.logger.info("Returning non-fitted local maximum found.")
                     max_idx = max_indices[np.argmax(intensities[max_indices])]
                     return (mzs[max_idx], float(intensities[max_idx]))
@@ -404,7 +386,7 @@ class IsotopicPeak:
                     f"(window = {mz_window:.4f} Th): {str(exc)}. "
                     f"Returning NaN."
                 )
-                
+
         else:
             self.logger.warning(
                 f"Insufficient data points ({len(mzs)}) for m/z {self.mz_exact:.4f} "
@@ -412,7 +394,7 @@ class IsotopicPeak:
             )
 
         return (np.nan, np.nan)
-        
+
     def get_mass_error_ppm(self) -> float:
         """Return mass error in parts per million (ppm) based on the
         exact m/z and the observed m/z.
