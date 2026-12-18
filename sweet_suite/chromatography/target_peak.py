@@ -283,8 +283,21 @@ class TargetPeak:
             return results
 
         # Calculate background-subtracted peak areas.
-        area = np.trapezoid(y=intensities, x=times)
-        total_background = background * (times[-1] - times[0])
+        # Because the boundaries of the specified integratio window can fall
+        # between samples, both boundary intensities are linearly interpolated
+        # to use the full requested width.
+        window_start = self.time - self.integration_window
+        window_end = self.time + self.integration_window
+        if window_start < data[0, 0] or window_end > data[-1, 0]:
+            # TODO: Proper error/warning message.
+            return results
+        
+        integration_times = np.concatenate([window_start], times, [window_end])
+        integration_intensities = np.interp(
+            integration_times, data[:, 0], data[:, 1]
+        )
+        area = np.trapezoid(y=integration_intensities, x=integration_times)
+        total_background = background * (window_end - window_start)
 
         if not np.isfinite(area):
             self.logger.warning(
