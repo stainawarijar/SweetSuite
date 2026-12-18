@@ -292,7 +292,9 @@ class TargetPeak:
             # TODO: Proper error/warning message.
             return results
         
-        integration_times = np.concatenate([window_start], times, [window_end])
+        integration_times = np.concatenate(
+            ([window_start], times, [window_end])
+        )
         integration_intensities = np.interp(
             integration_times, data[:, 0], data[:, 1]
         )
