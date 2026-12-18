@@ -339,7 +339,6 @@ class BatchCoordinator:
         self.batch_ui.label_processing.setText("Processing files...")
 
         if isinstance(self.batch_worker, FldBatchWorker):
-            self.batch_ui.label_processing.setText("Preparing LC-FLD batch...")
             for bar in (
                 self.batch_ui.progressBar_analytes_ref,
                 self.batch_ui.progressBar_alignment,
