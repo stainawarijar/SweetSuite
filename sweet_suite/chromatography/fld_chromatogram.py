@@ -100,30 +100,36 @@ class FldChromatogram(Chromatogram):
         return (window_points - 1) // 2
 
     @staticmethod
-    def snip_iteration(signal, m):
+    def snip_iteration(
+        signal: np.ndarray,
+        m: int
+    ):
         """Apply one SNIP minimum-filter iteration.
 
         Args:
-            signal: One-dimensional LLS-transformed signal.
-            m: Distance in data points to the comparison points.
+            signal: One-dimensional LLS-transformed signal as a NumPy array.
+            m: A positive integer, equal to the distance in data points to the
+                comparison points.
         
         Returns:
             Signal after one SNIP iteration.
         """
         filtered = signal.copy()
 
-        for i in range(m, len(signal) - m):
-            boundary_mean = (signal[i - m] + signal[i + m]) / 2
-            filtered[i] = min(signal[i], boundary_mean)
+        boundary_mean = (signal[:-2*m] + signal[2*m:]) / 2
+        filtered[m:-m] = np.minimum(signal[m:-m], boundary_mean)
 
         return filtered
 
     @staticmethod
-    def snip_filter(signal, n_iterations):
+    def snip_filter(
+        signal: np.ndarray, 
+        n_iterations: int
+    ):
         """Apply iterative SNIP filtering.
         
         Args:
-            signal: One-dimensional LLS-transformed signal.
+            signal: One-dimensional LLS-transformed signal as a NumPy array.
             n_iterations: Number of SNIP iterations.
         
         Returns:
