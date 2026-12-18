@@ -96,7 +96,7 @@ def read_excel(file_path: str, *, keep_default_na: bool = True) -> pd.DataFrame:
     ).to_numpy().tolist()
     with TextParser(
         rows, header=0, skip_blank_lines=False,
-        keep_default_na=keep_default_na, na_values=[""]
+        keep_default_na=keep_default_na, na_values=[""], dtype={"peak": str}
     ) as parser:
         data = parser.read()
 
