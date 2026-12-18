@@ -138,7 +138,7 @@ class Ui_Form(object):
         self.label_alignment_time_window.setObjectName("label_alignment_time_window")
         self.alignment_time_window = QtWidgets.QDoubleSpinBox(parent=self.frame_alignment)
         self.alignment_time_window.setGeometry(QtCore.QRect(10, 130, 221, 22))
-        self.alignment_time_window.setSingleStep(0.1)
+        self.alignment_time_window.setSingleStep(0.01)
         self.alignment_time_window.setProperty("value", 0.1)
         self.alignment_time_window.setObjectName("alignment_time_window")
         self.alignment_min_peaks = QtWidgets.QSpinBox(parent=self.frame_alignment)
