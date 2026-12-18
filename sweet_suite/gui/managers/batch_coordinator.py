@@ -348,6 +348,9 @@ class BatchCoordinator:
                 bar.setFormat("Not performed")
             if self.batch_worker.alignment_list_df is not None:
                 self.batch_ui.progressBar_alignment.setFormat("%p%")
+            peaks_list = self.batch_worker.peaks_list_df
+            if peaks_list is not None and not peaks_list.empty:
+                self.batch_ui.progressBar_quantitation.setFormat("%p%")
             return
 
         has_analytes = (
